@@ -3,6 +3,27 @@ on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
+  real-ocr:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install fixture fonts and optional OCR runtime
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fonts-dejavu-core fonts-lohit-deva
+          python -m pip install -r requirements-ocr.txt
+      - name: Verify OCR models and search generated images and scanned PDF pages
+        env:
+          SAVESENSE_OCR_DIR: ${{ runner.temp }}/savesense-ocr
+          SAVESENSE_REAL_OCR: "1"
+          SAVESENSE_TEST_FONT: /usr/share/fonts/truetype/lohit-devanagari/Lohit-Devanagari.ttf
+        run: |
+          python setup_ocr.py
+          python -m unittest tests.test_ocr -v
   quality:
     runs-on: ubuntu-latest
     steps:

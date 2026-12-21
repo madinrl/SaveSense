@@ -39,7 +39,7 @@ The **local app** has the full workflow. The [cloud beta](#where-your-data-lives
 flowchart TD
   B[Browser or local Chrome extension] --> S[Python server on loopback]
   S <--> D[(SQLite library)]
-  D -->|Attachments| O[Windows OCR]
+  D -->|Attachments| O[Windows OCR or RapidOCR]
   O -->|Text by page| D
   D -->|Titles, notes, web text and OCR| I[MiniLM ONNX semantic index]
   D --> K[Keyword search]
@@ -81,7 +81,7 @@ flowchart TD
 | Interface | HTML, CSS, vanilla JavaScript, bundled fonts | No frontend build tool or font service required |
 | Capture | Chrome Manifest V3, Web Share Target | User-triggered tab capture and reviewable share drafts |
 | Local service | Python standard library, SQLite | One process and a file-backed library |
-| Attachment text and alerts | Windows PowerShell, Windows Runtime | Uses installed OCR languages and desktop notifications |
+| Attachment text and alerts | Windows OCR or RapidOCR, OS notification commands | Local extraction and reminders without a hosted worker |
 | Search and Ask | MiniLM, TinyRoBERTa, ONNX Runtime, NumPy, Tokenizers | Local CPU inference with passage-level evidence |
 | Cloud beta | Supabase Auth, PostgreSQL full-text search, Storage | Account-based access from a static website and extension |
 
@@ -156,7 +156,24 @@ python setup_chat.py
 
 Restart SaveSense. Setup downloads models and tokenizers to `data/semantic/` and `data/chat/` and installs runtime packages under `data/semantic/deps/`. Keyword search works while the index builds. Try a description such as “materials for an evening meal.”
 
-**Platform support.** OCR and desktop notifications use `ocr_windows.ps1` and `notify_windows.ps1`. Neither has a macOS or Linux implementation. The supplied MiniLM download targets AVX2 CPUs. Other platforms and CPU combinations need verification.
+### Platform support
+
+| Platform | OCR engine | Desktop alerts and verification |
+|---|---|---|
+| Windows | Native PowerShell OCR by default. Verified a generated English screenshot. | Existing Windows toast backend. Dispatch tested with a mock in this phase. |
+| Ubuntu 24.04 via WSL | RapidOCR on Python 3.12. Verified English PNG recognition and Hindi search on page 2 of a generated scanned PDF. | Linux uses `notify-send`. Command and failure paths tested with mocks. |
+| macOS | Selects RapidOCR. Native execution unverified. | The `osascript` command was tested with a mock only. |
+
+For RapidOCR, run these commands once in the Python environment used to launch SaveSense. Setup needs internet access. Recognition runs locally.
+
+```sh
+python -m pip install -r requirements-ocr.txt
+python setup_ocr.py
+```
+
+Setup checks SHA-256 hashes for the detector and English and Devanagari recognizers in `~/.cache/savesense/ocr`. Set `SAVESENSE_OCR_DIR` to change that folder for setup and runtime. To opt into RapidOCR on Windows, set `$env:SAVESENSE_OCR_ENGINE='rapidocr'` in PowerShell before starting the server. Restart and retry failed imports. The recognizer picks a script per detected line, so mixed-script lines may lose text. The supplied MiniLM model still targets AVX2 CPUs.
+
+In the original local library, desktop delivery requires a working notification service. If a command fails, SaveSense leaves the reminder open and retries after five minutes. Open **Reminders** for in-app alerts and **Export calendar** for an ICS file. Private beta accounts use the in-app and calendar options.
 
 ### Load the Chrome extension
 
@@ -208,7 +225,7 @@ python3 build_cloud.py --project-url "$SAVESENSE_SUPABASE_URL" --publishable-key
 
 - Choose **Save item** for a link, note, screenshot (PNG, JPEG, WebP) or PDF. Files are limited to 8 MB. Search titles, notes, URLs, filenames, tags, captured text or OCR text. PDF matches show page numbers.
 - **Edit item** changes the title, note or link URL. A URL change clears the previous page snapshot. Replacing a file queues new OCR. Collections and reminders stay linked.
-- Keep the server running for background OCR of new and existing files. It uses installed Windows profile languages and reads screenshots and the first 25 PDF pages, including scans. Clear text works best. Open an item for status, page text or retry.
+- Keep the server running for background OCR of new and existing files. Both engines read screenshots and the first 25 PDF pages, including scans. Clear text works best. Open an item for status, page text or retry.
 - **Import inbox** lists pending, failed and incomplete imports. Review duplicate groups by opening the originals. Matching uses normalized URLs or byte-identical files.
 
 **Organize and ask**
@@ -257,6 +274,7 @@ SaveSense/
 ├── static/                    Landing page, workspace, sign-in, fonts and share target
 │   └── js/                    Shared landing animation and local workspace ES modules
 ├── ocr.py                     Claim attachment jobs and store recognized pages
+├── setup_ocr.py               Verify and install optional RapidOCR assets
 ├── ocr_windows.ps1            Render PDFs and recognize text with Windows APIs
 ├── semantic.py                Split text, embed passages and score similarity
 ├── chat.py                    Rank sources, extract answer spans and build citations
@@ -365,13 +383,13 @@ Open `/api/diagnostics` on the running local server to check Python, SQLite and 
 
 ## Limitations and roadmap
 
-The search and answer models target English. OCR quality depends on the scan and installed languages. Rules can miss deadlines, and Ask cannot generate a cross-document synthesis. Desktop integration is Windows-only. The cloud beta has a separate feature set and no local sync.
+The search and answer models target English. OCR quality depends on the scan and available languages. Rules can miss deadlines, and Ask cannot generate a cross-document synthesis. The cloud beta has a separate feature set and no local sync.
 
 **Proposed next steps**
 
 - Check file upload and deletion through the Storage HTTP API alongside database policy tests.
 - Evaluate ambiguous questions and long documents on larger libraries.
-- Evaluate cross-platform OCR and notifications, then assess cloud feature gaps against privacy and hosting costs.
+- Verify native macOS OCR and desktop delivery on Linux and macOS, then assess cloud feature gaps against privacy and hosting costs.
 
 ## License and acknowledgements
 
