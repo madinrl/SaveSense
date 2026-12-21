@@ -1,3 +1,4 @@
+import { showLanding } from './js/landing.js';
 import { config } from './config.js';
 import { SaveSenseCloud, CloudError } from './supabase-client.js';
 import { icon } from './icons.js';
@@ -5,15 +6,7 @@ import { createWorkspace } from './workspace.js';
 
 const $ = selector => document.querySelector(selector);
 const isHome = new URLSearchParams(location.search).get('view') !== 'library';
-$('#public-landing').hidden = !isHome;
-if (isHome) {
-  document.title = 'SaveSense — Your personal library';
-  for (const card of document.querySelectorAll('.save-stream .scrap')) {
-    const flight = card.cloneNode(true);
-    flight.classList.add('flight');
-    card.before(flight);
-  }
-}
+showLanding(isHome);
 const storageKey = 'savesense-account:' + config.supabaseUrl;
 const cloud = new SaveSenseCloud(config, {
   read: () => JSON.parse(localStorage.getItem(storageKey) || 'null'),
@@ -161,7 +154,13 @@ async function refresh(append = false) {
     select: 'id,kind,title,note,url,attachment_name,created_at,tags,favorite', order: 'created_at.desc,id.desc',
     limit: String(pageSize), offset: String(offset),
   });
-  if (query) params.set('search_document', 'wfts(simple).' + query);
+  // Only interpolate words into PostgREST's logic syntax. Phrases, exclusions
+  // and punctuation retain the existing plain websearch filter.
+  if (/^[a-zA-Z0-9 ]+$/.test(query)) {
+    params.set('or', '(search_document.wfts(simple).' + query + ',search_english.wfts(english).' + query + ')');
+  } else if (query) {
+    params.set('search_document', 'wfts(simple).' + query);
+  }
   if (kindFilter) params.set('kind', 'eq.' + kindFilter);
   workspace.filter(params);
   $('.library-sky').classList.toggle('is-searching', Boolean(query));

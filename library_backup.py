@@ -1,18 +1,23 @@
 """Portable SaveSense archives. Restore accepts data rows, never executable SQL."""
+from __future__ import annotations
+
 import json
 import re
+import sqlite3
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from threading import Lock
 from time import monotonic
+from typing import BinaryIO
 from uuid import uuid4
-from zipfile import BadZipFile, ZIP_DEFLATED, ZIP_STORED, ZipFile
+from zipfile import ZIP_DEFLATED, ZIP_STORED, BadZipFile, ZipFile
 from zlib import error as CompressionError
 
 from library_files import KINDS, MAX_FILE, attachment_mime, check_url
 from library_workflows import SOURCES, clean_tags, clean_task
+from savesense.core.types import Payload
 
 FORMAT = "savesense-library"
 VERSION = 3
@@ -36,7 +41,7 @@ def asset_path(item_id):
     return f"assets/{item_id}"
 
 
-def write_backup(db, destination):
+def write_backup(db: sqlite3.Connection, destination: BinaryIO) -> None:
     tables = {}
     for table, fields in FIELDS.items():
         query = ", ".join(fields.split())
@@ -73,11 +78,11 @@ def require(valid, message="This backup contains invalid library data."):
 
 @dataclass
 class BackupPlan:
-    file: object
+    file: BinaryIO
     tables: dict
     created: str
 
-    def summary(self):
+    def summary(self) -> Payload:
         return {"created": self.created, "items": len(self.tables["items"]),
                 "collections": len(self.tables["collections"]), "reminders": len(self.tables["reminders"]),
                 "attachments": sum(row["has_file"] for row in self.tables["items"])}
@@ -167,7 +172,7 @@ def validate_tables(tables, archive, version):
         require(len({tuple(row[key] for key in keys) for row in tables[table]}) == len(tables[table]))
 
 
-def read_backup(file):
+def read_backup(file: BinaryIO) -> BackupPlan:
     try:
         with ZipFile(file) as archive:
             entries = archive.infolist()
@@ -188,7 +193,7 @@ def read_backup(file):
     return BackupPlan(file, tables, manifest["created"])
 
 
-def restore_backup(db, data_root, plan):
+def restore_backup(db: sqlite3.Connection, data_root: Path, plan: BackupPlan) -> Payload:
     db.execute("BEGIN IMMEDIATE")
     safety_dir = data_root / "backups"
     safety_dir.mkdir(exist_ok=True)
@@ -231,18 +236,18 @@ def restore_backup(db, data_root, plan):
 
 
 class RestoreUploads:
-    def __init__(self):
+    def __init__(self) -> None:
         self.lock = Lock()
         self.pending = None
 
-    def stage(self, plan):
+    def stage(self, plan: BackupPlan) -> str:
         with self.lock:
             self._close_pending()
             ticket = uuid4().hex
             self.pending = (ticket, monotonic() + 900, plan)
             return ticket
 
-    def take(self, ticket):
+    def take(self, ticket: str) -> BackupPlan:
         with self.lock:
             if self.pending and self.pending[1] < monotonic():
                 self._close_pending()
@@ -252,12 +257,12 @@ class RestoreUploads:
             self.pending = None
             return plan
 
-    def discard(self, ticket):
+    def discard(self, ticket: str) -> None:
         with self.lock:
             if self.pending and self.pending[0] == ticket:
                 self._close_pending()
 
-    def close(self):
+    def close(self) -> None:
         with self.lock:
             self._close_pending()
 

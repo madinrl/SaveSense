@@ -1,5 +1,8 @@
 -- Disposable PostgreSQL/Supabase test project only. Everything rolls back.
 begin;
+create extension if not exists pgtap with schema extensions;
+set local search_path = public, extensions;
+select plan(1);
 insert into auth.users (id) values
  ('11111111-1111-4111-8111-111111111111'), ('22222222-2222-4222-8222-222222222222');
 set local role authenticated;
@@ -71,4 +74,7 @@ begin
   exception when foreign_key_violation then null;
   end;
 end $$;
+reset role;
+select pass('Workspace assertions, rollback, isolation and legacy extension inserts completed');
+select * from finish();
 rollback;

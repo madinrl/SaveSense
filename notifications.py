@@ -4,9 +4,13 @@ import json
 import os
 import sqlite3
 import subprocess
+import sys
+from collections.abc import Callable
+from contextlib import AbstractContextManager
 from datetime import datetime, timezone
 from hashlib import sha256
 from pathlib import Path
+from threading import Event
 from time import time
 from uuid import uuid4
 
@@ -19,7 +23,7 @@ def register_windows_app():
         winreg.SetValueEx(key, "DisplayName", 0, winreg.REG_SZ, "SaveSense")
 
 
-def windows_alert(port, reminder_ids, check=False):
+def windows_alert(port: int, reminder_ids: list[str], check: bool = False) -> str:
     register_windows_app()
     powershell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
     command = base64.b64encode(SCRIPT.read_text(encoding="utf-8").encode("utf-16-le")).decode("ascii")
@@ -36,7 +40,25 @@ def windows_alert(port, reminder_ids, check=False):
     return result.stdout.decode("utf-8-sig").strip()
 
 
-def claim_due(connect):
+Connect = Callable[[], AbstractContextManager[sqlite3.Connection]]
+
+
+def desktop_alert(port: int, reminder_ids: list[str]) -> None:
+    if sys.platform == "win32":
+        windows_alert(port, reminder_ids)
+        return
+    # Fixed content only. Neither titles nor library identifiers reach the shell or lock screen.
+    if sys.platform == "darwin":
+        command = ["/usr/bin/osascript", "-e",
+                   'display notification "Open SaveSense to review due reminders." with title "SaveSense"']
+    elif sys.platform.startswith("linux"):
+        command = ["notify-send", "SaveSense", "Open SaveSense to review due reminders."]
+    else:
+        raise RuntimeError("Desktop alerts unavailable.")
+    subprocess.run(command, check=True, capture_output=True, timeout=10)
+
+
+def claim_due(connect: Connect) -> tuple[str, list[str]]:
     current = time()
     stamp = datetime.fromtimestamp(current, timezone.utc).isoformat(timespec="seconds")
     with connect() as db:
@@ -66,7 +88,7 @@ def claim_due(connect):
         return claim, claimed
 
 
-def deliver_due(connect, port, sender=windows_alert):
+def deliver_due(connect: Connect, port: int, sender: Callable[[int, list[str]], object] = desktop_alert) -> bool:
     claim, ids = claim_due(connect)
     if not ids:
         return True
@@ -89,9 +111,7 @@ def deliver_due(connect, port, sender=windows_alert):
     return True
 
 
-def run_reminder_alerts(connect, port, stop):
-    if os.name != "nt":
-        return
+def run_reminder_alerts(connect: Connect, port: int, stop: Event) -> None:
     while not stop.is_set():
         try:
             deliver_due(connect, port)

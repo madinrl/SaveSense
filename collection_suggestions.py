@@ -1,4 +1,14 @@
 """Rank existing collections for an unsaved item without changing its membership."""
+from __future__ import annotations
+
+import sqlite3
+from collections.abc import Callable
+from typing import TYPE_CHECKING
+
+from savesense.core.types import Payload
+
+if TYPE_CHECKING:
+    from semantic import SemanticSearch
 import json
 import re
 
@@ -13,7 +23,7 @@ def topics(text, words):
     return {token for token in words(text) if len(token) >= 3 and token not in GENERIC}
 
 
-def suggest_collection(db, draft, words, semantic):
+def suggest_collection(db: sqlite3.Connection, draft: Payload, words: Callable[[str], list[str]], semantic: SemanticSearch | None) -> Payload:
     collections = list_collections(db)
     options = [{"id": entry["id"], "name": entry["name"]} for entry in collections]
     preferred = next((entry for entry in options if entry["id"] == draft["preferred_id"]), None)

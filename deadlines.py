@@ -1,8 +1,13 @@
 """Find date mentions that are explicitly connected to a deadline."""
+from __future__ import annotations
+
 import re
+import sqlite3
 from datetime import date
 from functools import lru_cache
 from hashlib import sha256
+
+from savesense.core.types import Payload
 
 MONTH_NAMES = "january february march april may june july august september october november december".split()
 MONTHS = {name: num for num, name in enumerate(MONTH_NAMES, 1)}
@@ -125,7 +130,7 @@ def extract(text):
     return tuple(found)
 
 
-def suggestions(item, pages):
+def suggestions(item: sqlite3.Row, pages: list[Payload]) -> list[Payload]:
     sources = [(None, item["title"]), (None, item["note"])]
     sources.extend((page["number"], page["text"]) for page in pages)
     unique = {}

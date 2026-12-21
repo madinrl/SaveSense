@@ -1,14 +1,18 @@
+from __future__ import annotations
+
 import hashlib
 import json
+import sqlite3
 from collections import defaultdict
 from datetime import datetime, timezone
 from urllib.parse import urlsplit, urlunsplit
 
+from savesense.core.types import Payload
 
 SOURCES = {"manual", "chrome", "share", "sample"}
 
 
-def clean_tags(values):
+def clean_tags(values: object) -> list[str]:
     if not isinstance(values, list) or len(values) > 20:
         raise ValueError("Use up to 20 tags.")
     tags = {}
@@ -20,7 +24,7 @@ def clean_tags(values):
     return list(tags.values())
 
 
-def clean_task(value):
+def clean_task(value: object) -> Payload | None:
     if value is None:
         return None
     if not isinstance(value, dict) or set(value) != {"title", "done", "steps"}:
@@ -39,7 +43,7 @@ def clean_task(value):
             "steps": [{"text": step["text"].strip(), "done": step["done"]} for step in steps]}
 
 
-def unpack_item(item):
+def unpack_item(item: sqlite3.Row) -> Payload:
     result = dict(item)
     result["tags"] = json.loads(result["tags"])
     result["task"] = json.loads(result["task"])
@@ -57,7 +61,7 @@ def canonical_url(url):
     return urlunsplit((parts.scheme, authority, parts.path or "/", parts.query, ""))
 
 
-def review_imports(db):
+def review_imports(db: sqlite3.Connection) -> Payload:
     duplicates = defaultdict(list)
     inbox = []
     rows = db.execute("""
@@ -97,7 +101,7 @@ def review_imports(db):
                            if len(items) > 1]}
 
 
-def reminder_calendar(reminder):
+def reminder_calendar(reminder: sqlite3.Row) -> bytes:
     def utc(value):
         return datetime.fromisoformat(value).astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
 

@@ -1,0 +1,12 @@
+# RapidOCR detects text lines and decodes the two ONNX recognizers.
+rapidocr==3.10.1
+# CPU inference runtime, shared with semantic search.
+onnxruntime==1.22.1
+# Array operations for image conversion and model inputs.
+numpy==2.2.6
+# Headless OpenCV provides cropping and resizing without a display server.
+opencv-python-headless==4.12.0.88
+# Decode and orient screenshots and generate test images.
+Pillow==11.3.0
+# Render scanned PDFs one page at a time without a system PDF application.
+pypdfium2==4.30.0

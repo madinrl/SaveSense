@@ -1,9 +1,17 @@
 """Local MiniLM embeddings for queries, item notes, and OCR passages."""
+from __future__ import annotations
+
 import json
 import re
+import sqlite3
 import sys
+from collections.abc import Callable
+from contextlib import AbstractContextManager
 from functools import lru_cache
 from pathlib import Path
+from typing import Any
+
+from savesense.core.types import Payload
 
 MODEL_VERSION = "minilm-l6-5641a78-passages-v2"
 MIN_SIMILARITY = 0.40
@@ -16,7 +24,7 @@ QUERY_INTRO = re.compile(
 
 
 class SemanticSearch:
-    def __init__(self, model_root=MODEL_ROOT):
+    def __init__(self, model_root: Path = MODEL_ROOT) -> None:
         deps = str(model_root / "deps")
         if deps not in sys.path:
             sys.path.insert(0, deps)
@@ -49,18 +57,18 @@ class SemanticSearch:
         return pooled / self.np.linalg.norm(pooled, axis=1, keepdims=True).clip(min=1e-8)
 
     @lru_cache(maxsize=64)
-    def query_vector(self, query):
+    def query_vector(self, query: str) -> Any:
         description = QUERY_INTRO.sub("", query.strip(), count=1)
         return self.embed([description or query])[0]
 
-    def best_match(self, query_vector, vectors, passages):
+    def best_match(self, query_vector: Any, vectors: bytes, passages: list[Payload]) -> tuple[float, Payload]:
         matrix = self.np.frombuffer(vectors, dtype="<f4").reshape((len(passages), -1))
         scores = matrix @ query_vector
         best = int(scores.argmax())
         return float(scores[best]), passages[best]
 
 
-def configured():
+def configured() -> bool:
     return all((MODEL_ROOT / name).is_file() for name in ("model.onnx", "tokenizer.json"))
 
 
@@ -89,7 +97,7 @@ def item_passages(row):
     return texts, passages
 
 
-def index_next(connect, engine):
+def index_next(connect: Callable[[], AbstractContextManager[sqlite3.Connection]], engine: SemanticSearch) -> bool:
     with connect() as db:
         item = db.execute("""
             SELECT items.id, items.title, items.note, ocr.pages AS ocr_pages, link.text AS link_text,

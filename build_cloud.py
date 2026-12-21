@@ -6,11 +6,10 @@ import shutil
 from pathlib import Path
 from urllib.parse import urlsplit
 
-
 ROOT = Path(__file__).resolve().parent
 
 
-def build(project_url, publishable_key, website_url, output):
+def build(project_url: str, publishable_key: str, website_url: str, output: Path) -> None:
     project_url = project_url.rstrip("/")
     if not re.fullmatch(r"https://[a-z0-9-]+\.supabase\.co", project_url):
         raise ValueError("Use the HTTPS Project URL from your Supabase dashboard.")
@@ -38,6 +37,7 @@ def build(project_url, publishable_key, website_url, output):
         shutil.copytree(assets / "fonts", target / "fonts")
     for name in ("index.html", "website.js", "workspace.js", "cloud.css", "icons.js"):
         shutil.copyfile(source / name, website / name)
+    shutil.copytree(assets / "js", website / "js")
     origin = project_url
     (website / "_headers").write_text(
         "/*\n"
