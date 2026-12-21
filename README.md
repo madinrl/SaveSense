@@ -242,13 +242,20 @@ On a compatible browser, install the local web app from a secure origin reachabl
 SaveSense/
 ├── Start SaveSense.cmd        Windows launcher for the original library
 ├── Start SaveSense Beta.cmd   Windows launcher for local accounts
-├── server.py                  HTTP routes, SQLite schema, search and worker startup
+├── server.py                  Compatibility entry point for both launchers
+├── savesense/
+│   ├── api/                   HTTP server, workers and route handlers
+│   ├── core/                  Item operations, validation and deadlines
+│   ├── ai/                    Search ranking and cited question answering
+│   ├── storage/               SQLite schema and initialization
+│   └── platform/              Browser launch integration
 ├── safe_logging.py            Rotating local logs with fixed route labels
 ├── accounts.py                Local beta credentials, sessions and library paths
 ├── backup_beta.py             Snapshot local beta account and library databases
 ├── capture.py                 Validate extension requests and deduplicate retries
 ├── chrome-extension/          Local Chrome worker, manifest and shared page reader
 ├── static/                    Landing page, workspace, sign-in, fonts and share target
+│   └── js/                    Shared landing animation and local workspace ES modules
 ├── ocr.py                     Claim attachment jobs and store recognized pages
 ├── ocr_windows.ps1            Render PDFs and recognize text with Windows APIs
 ├── semantic.py                Split text, embed passages and score similarity
@@ -274,6 +281,14 @@ SaveSense/
 ```
 
 ## Testing and evaluation
+
+For development, install the pinned checks in a virtual environment. The local app still starts with the standard library alone. CI runs Ruff and checks the `savesense/` package with strict mypy settings.
+
+```sh
+python -m pip install -r requirements-dev.txt
+python -m ruff check savesense server.py build_cloud.py tests/test_cloud_build.py tests/test_entrypoints.py
+python -m mypy
+```
 
 Run the offline suite with **`python -m unittest discover -v`**. It uses temporary SQLite databases to test capture retries, edits, PDF page citations, collection scope, approval, backups and local accounts. GitHub Actions runs it on Windows and Linux with Python 3.10 and 3.13, checks JavaScript syntax and packages the cloud build using dummy values. No deployment runs.
 
