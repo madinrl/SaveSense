@@ -7,6 +7,7 @@ import socket
 import sqlite3
 import ssl
 import sys
+import threading
 import unicodedata
 import webbrowser
 from contextlib import contextmanager, ExitStack
@@ -17,6 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from tempfile import TemporaryFile
 from threading import BoundedSemaphore, Event, Thread
+from time import perf_counter
 from urllib.error import URLError
 from urllib.parse import parse_qs, urlsplit
 from urllib.request import ProxyHandler, build_opener
@@ -36,6 +38,7 @@ from library_files import KINDS, MAX_FILE, attachment_mime, check_url
 from library_workflows import clean_tags, clean_task, reminder_calendar, review_imports, unpack_item
 from notifications import run_reminder_alerts
 from ocr import process_next
+from safe_logging import create_logger, record, route_name
 from semantic import MIN_SIMILARITY, MODEL_VERSION, SemanticSearch, configured, index_next
 
 ROOT = Path(__file__).resolve().parent
@@ -604,8 +607,30 @@ class Handler(BaseHTTPRequestHandler):
         cookie = accounts.end_session(previous, secure=secure)
         return 200, {"ok": True}, {"Set-Cookie": cookie}
 
+    def handle_one_request(self):
+        self.request_id = uuid4().hex
+        self.path = ""
+        self.status = self.error_type = None
+        started = perf_counter()
+        try:
+            super().handle_one_request()
+        except (OSError, sqlite3.Error, RuntimeError):
+            self.close_connection = True
+            if not self.status and getattr(self, "command", None):
+                self.send_json(500, {"error": "SaveSense could not complete this request."})
+        finally:
+            error_type = sys.exc_info()[0] or self.error_type
+            if self.status or error_type:
+                record(self.server.logger, route_name(self.path), self.status or 500,
+                       started, error_type, self.request_id)
+
     def log_request(self, code="-", size="-"):
-        self.log_message('"%s %s %s" %s %s', self.command, urlsplit(self.path).path, self.request_version, code, size)
+        self.status = int(code)
+        self.error_type = sys.exc_info()[0]
+
+    def log_message(self, format, *args):
+        # BaseHTTPRequestHandler includes raw request lines in parser errors.
+        self.error_type = sys.exc_info()[0]
 
     def is_local_host(self, host):
         port = self.server.server_port
@@ -613,6 +638,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def send_headers(self, code, length, mime, headers=None):
         self.send_response(code)
+        self.send_header("X-Request-ID", self.request_id)
         self.send_header("Content-Type", mime)
         self.send_header("Content-Length", str(length))
         self.send_header("X-Content-Type-Options", "nosniff")
@@ -655,6 +681,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.download_backup(previous.group(1))
         if path.path == "/api/health":
             return self.send_json(200, {"app": "SaveSense", "ready": True})
+        if path.path == "/api/diagnostics":
+            return self.send_json(200, self.server.diagnostics())
         if path.path in ASSETS:
             filename, mime = ASSETS[path.path]
             return self.send_content(200, (ROOT / "static" / filename).read_bytes(), mime)
@@ -1006,10 +1034,44 @@ class LocalServer(ThreadingHTTPServer):
 
     def __init__(self, address, handler, accounts=None):
         self.accounts = accounts
+        self.workers = {}
+        self.models = {"semantic": "not_configured", "reader": "not_configured"}
+        self.logger = None
         self.restore_uploads = {}
         # Serialize session issuance with credential changes and revocation.
         self.auth_slots = BoundedSemaphore(1)
         super().__init__(address, handler)
+        self.logger = create_logger(DATA / "logs", self.server_port)
+
+    def handle_error(self, request, client_address):
+        # handle_one_request already recorded the class. The default socket
+        # handler prints the traceback and client address to stderr.
+        pass
+
+    def start_worker(self, name, target, *args):
+        if name in self.models:
+            self.models[name] = "loading"
+        thread = BackgroundWorker(self, name, target, args)
+        self.workers[name] = thread
+        thread.start()
+
+    def diagnostics(self):
+        workers = {}
+        for name in ("ocr", "reminders", "semantic", "reader"):
+            thread = self.workers.get(name)
+            if not thread:
+                workers[name] = "disabled"
+            elif thread.failed:
+                workers[name] = "failed"
+            elif thread.is_alive():
+                workers[name] = "running"
+            else:
+                workers[name] = "finished" if name == "reader" else "stopped"
+        return {
+            "versions": {"python": ".".join(map(str, sys.version_info[:3])),
+                         "sqlite": sqlite3.sqlite_version, "semantic_index": MODEL_VERSION},
+            "models": self.models.copy(), "workers": workers,
+        }
 
     def uploads_for(self, owner):
         return self.restore_uploads.setdefault(owner, RestoreUploads())
@@ -1024,11 +1086,42 @@ class LocalServer(ThreadingHTTPServer):
         for uploads in self.restore_uploads.values():
             uploads.close()
         super().server_close()
+        if self.logger:
+            for handler in self.logger.handlers[:]:
+                self.logger.removeHandler(handler)
+                handler.close()
 
     def server_bind(self):
         if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
             self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
         super().server_bind()
+
+
+class BackgroundWorker(Thread):
+    def __init__(self, server, name, target, args):
+        super().__init__(name=name, target=target, args=args, daemon=True)
+        self.server = server
+        self.failed = False
+
+    def run(self):
+        started = perf_counter()
+        try:
+            super().run()
+        except (ImportError, OSError, RuntimeError, ValueError, TypeError, KeyError, sqlite3.Error):
+            self.fail(started, sys.exc_info()[0])
+        finally:
+            # Native bindings can also raise their own exception classes.
+            if not self.failed and sys.exc_info()[0]:
+                self.fail(started, sys.exc_info()[0])
+
+    def fail(self, started, error_type):
+        self.failed = True
+        if self.name in self.server.models:
+            self.server.models[self.name] = "failed"
+        if self.name == "semantic":
+            self.server.semantic_loading = False
+            self.server.semantic = None
+        record(self.server.logger, "worker/" + self.name, 500, started, error_type)
 
 
 def start_server(beta=False):
@@ -1058,14 +1151,14 @@ def start_server(beta=False):
                 raise RuntimeError(f"The browser address {url} did not respond to the local connection check.")
             print(f"SaveSense is ready at {url}", flush=True)
             print("Keep this window open while using SaveSense.", flush=True)
-            Thread(target=run_ocr_worker, args=(stop_workers, accounts), daemon=True).start()
-            if not beta:
-                Thread(target=run_reminder_alerts, args=(connect, server.server_port, stop_workers), daemon=True).start()
+            server.start_worker("ocr", run_ocr_worker, stop_workers, accounts)
+            if not beta and sys.platform == "win32":
+                server.start_worker("reminders", run_reminder_alerts, connect, server.server_port, stop_workers)
             if configured():
                 server.semantic_loading = True
-                Thread(target=run_semantic_worker, args=(server, stop_workers), daemon=True).start()
+                server.start_worker("semantic", run_semantic_worker, server, stop_workers)
             if chat_configured():
-                Thread(target=load_library_reader, args=(server,), daemon=True).start()
+                server.start_worker("reader", load_library_reader, server)
             if "--open" in sys.argv:
                 webbrowser.open(url)
             worker.join()
@@ -1102,35 +1195,34 @@ def run_ocr_worker(stop, accounts=None):
 
 
 def run_semantic_worker(server, stop):
-    try:
-        engine = SemanticSearch()
-        server.semantic = engine
-        server.semantic_loading = False
-        print("Semantic search model loaded.", flush=True)
-        while not stop.is_set():
-            try:
-                worked = worker_pass(lambda db: index_next(db, engine), server.accounts)
-            except sqlite3.Error:
-                worked = False
-            if not worked:
-                stop.wait(1)
-    except Exception as error:
-        server.semantic_loading = False
-        server.semantic = None
-        print(f"Semantic search is unavailable: {type(error).__name__}. Keyword search is still available.", file=sys.stderr)
+    engine = SemanticSearch()
+    server.semantic = engine
+    server.semantic_loading = False
+    server.models["semantic"] = "ready"
+    while not stop.is_set():
+        try:
+            worked = worker_pass(lambda db: index_next(db, engine), server.accounts)
+        except sqlite3.Error:
+            worked = False
+        if not worked:
+            stop.wait(1)
 
 
 def load_library_reader(server):
-    try:
-        server.library_reader = LibraryReader()
-        print("Library answer model loaded.", flush=True)
-    except Exception as error:
-        print(f"Library answer model is unavailable: {type(error).__name__}.", file=sys.stderr)
+    server.library_reader = LibraryReader()
+    server.models["reader"] = "ready"
 
 
 if __name__ == "__main__":
+    # Native tokenizers and ONNX can raise extension-specific exceptions.
+    # Never print their potentially sensitive messages in a thread traceback.
+    def worker_error(args):
+        if not isinstance(args.thread, BackgroundWorker):
+            threading.__excepthook__(args)
+
+    threading.excepthook = worker_error
     try:
         start_server(beta="--beta" in sys.argv)
     except (OSError, RuntimeError, sqlite3.Error) as error:
-        print(f"SaveSense could not start: {error}", file=sys.stderr)
+        print(f"SaveSense could not start: {type(error).__name__}", file=sys.stderr)
         sys.exit(1)
