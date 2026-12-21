@@ -2,6 +2,8 @@
 
 Run `python setup_chat.py` once, then `python -m evaluation.run --check` from the repository root. Omit `--check` for measurements without a quality gate. The runner uses the installed models and a fresh temporary library. No user database is read. Missing models stop the run.
 
+For the Linux CI environment, use Python 3.12 and run `PIP_CONSTRAINT="$PWD/evaluation/constraints.txt" python setup_chat.py` in a fresh checkout. The setup script reuses existing dependencies. CI pins a compatible tokenizer API. The Windows baseline records its own installed versions.
+
 ## What the scores mean
 
 - Each case supplies one save, one retrieval query and optionally a question with an expected answer. The body is a note string, a list of PDF pages, or an object containing web or image text. Page numbers start at one. File headers are test stubs. No Windows OCR engine runs.

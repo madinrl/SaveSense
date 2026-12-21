@@ -12,6 +12,8 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install local ONNX models and dependencies
+        env:
+          PIP_CONSTRAINT: ${{ github.workspace }}/evaluation/constraints.txt
         run: |
           python setup_chat.py
           python -m pip list --path data/semantic/deps
