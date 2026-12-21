@@ -97,6 +97,12 @@ The **cloud beta** lets you save all four item types, edit titles and notes, sea
 
 ### Organize and follow up in the cloud
 
+The cloud library supports collections, tags, favorites, tasks with checklists and approved reminders. Local and cloud libraries stay separate.
+
+- **Capacity per user** is 1,000 saves and 100 attachments, with an 8 MiB limit per file. File records and uploaded objects each have a 100-entry cap. Interrupted uploads can consume storage slots even without a save. Existing records remain accessible if already over a limit. These are app limits, not a guarantee of available Supabase project space.
+- **Search** combines simple and English full-text matching for ordinary English words and numbers. Punctuation, quoted phrases, exclusions and non-ASCII queries keep the original simple search. Existing REST clients can still filter on `search_document`.
+- On the [12-pair synthetic fixture](supabase/fixtures/search.sql), simple search found 2 of 8 relevant pairs with no false positives, English stemming found 6 with one false positive, and either match found 7 with one false positive. Stemming matched “university” to “universe” and missed a typo. The second vector and GIN index cost space and write time. This fixture measures examples, not user traffic.
+
 - Choose **New collection**. Open a save to check multiple collections, set **Favorite** and add comma-separated tags. Search tags by text or combine the tag and collection filters with Favorites. **Manage collection** renames or removes a group without deleting saves.
 - On a saved item choose **Create task** to add one task with an editable checklist. **Tasks** lets you complete, reopen or edit work and return to its source.
 - Choose **Draft reminder**, review the source, edit the title and local due time, then **Approve reminder**. Create multiple reminders per item. **Reminders** supports editing, completion, reopening, one-hour snoozes and ICS downloads. Times are stored as UTC instants.
@@ -178,7 +184,7 @@ Reload the local extension, right-click its icon and enable **Save to private be
 
 ### Deploy the separate Supabase cloud beta
 
-1. On a fresh Supabase Free project, run [001_private_library.sql](supabase/migrations/001_private_library.sql) followed by [002_workspace.sql](supabase/migrations/002_workspace.sql) once in the SQL Editor. If 001 is already installed, apply only 002 before switching the website build. It rebuilds the derived search index and preserves saves. Existing extension uploads use the new defaults.
+1. In the Supabase SQL Editor, apply missing migrations once in order. Start with [001_private_library.sql](supabase/migrations/001_private_library.sql), then [002_workspace.sql](supabase/migrations/002_workspace.sql) and [003_limits_search.sql](supabase/migrations/003_limits_search.sql). Apply 003 before switching the website build. It indexes existing saves and adds quota checks to saves and private uploads. Existing extension inserts keep their defaults.
 2. Enable email confirmation. Set the hosted HTTPS origin as the Auth Site URL and an allowed redirect. Use confirmed dashboard test users or addresses that receive project emails. [Default Supabase mail is restricted to team members](https://supabase.com/docs/guides/auth/auth-smtp). Configure custom SMTP before external email signup.
 3. Copy the project URL and **publishable** key from the dashboard. Substitute the real public values below and choose a fresh output folder.
 
@@ -316,7 +322,16 @@ One Windows 11 x64 run with Python 3.13 and loaded CPU models indexed the 16 dev
 
 ### Manual checks for a disposable library
 
-For a disposable Supabase test database with both migrations, run [workspace.sql](supabase/tests/workspace.sql) in the SQL Editor. It exercises two account identities, cross-account access, membership rollback, tag search and legacy extension inserts in a transaction that rolls back. This is separate from Python CI.
+The [database workflow](.github/workflows/supabase.yml) runs [pgTAP tests](supabase/tests/) against a disposable local Supabase stack. They cover two users, anonymous access, column grants, storage paths, quotas, membership rollback, search and legacy extension inserts. With Docker and Supabase CLI 2.39.2, run these commands from a clean checkout. Skip init if you already have a local config. No hosted project or secrets are needed.
+
+```sh
+supabase init
+supabase start
+supabase test db
+supabase stop --no-backup
+```
+
+To reproduce the search comparison, run `psql -f supabase/fixtures/search.sql` against a local PostgreSQL database. It uses inline examples only.
 
 - Capture a page and search for a body-only phrase. Upload a scanned PDF and verify a page-two citation opens the correct page.
 - Put conflicting workshop times in two collections. Compare answers, open both sources and ask an unrelated question to check abstention.
@@ -336,7 +351,7 @@ The search and answer models target English. OCR quality depends on the scan and
 
 **Proposed next steps**
 
-- Test cloud ownership policies against a disposable Supabase instance.
+- Check file upload and deletion through the Storage HTTP API alongside database policy tests.
 - Evaluate ambiguous questions and long documents on larger libraries.
 - Evaluate cross-platform OCR and notifications, then assess cloud feature gaps against privacy and hosting costs.
 

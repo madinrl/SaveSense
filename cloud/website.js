@@ -161,7 +161,13 @@ async function refresh(append = false) {
     select: 'id,kind,title,note,url,attachment_name,created_at,tags,favorite', order: 'created_at.desc,id.desc',
     limit: String(pageSize), offset: String(offset),
   });
-  if (query) params.set('search_document', 'wfts(simple).' + query);
+  // Only interpolate words into PostgREST's logic syntax. Phrases, exclusions
+  // and punctuation retain the existing plain websearch filter.
+  if (/^[a-zA-Z0-9 ]+$/.test(query)) {
+    params.set('or', '(search_document.wfts(simple).' + query + ',search_english.wfts(english).' + query + ')');
+  } else if (query) {
+    params.set('search_document', 'wfts(simple).' + query);
+  }
   if (kindFilter) params.set('kind', 'eq.' + kindFilter);
   workspace.filter(params);
   $('.library-sky').classList.toggle('is-searching', Boolean(query));
