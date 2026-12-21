@@ -2,14 +2,65 @@ import base64
 import json
 import os
 import subprocess
+import sys
+from collections.abc import Callable
+from contextlib import AbstractContextManager
 from pathlib import Path
+from sqlite3 import Connection
 from time import time
+from typing import Protocol, TypedDict
+
+from savesense.platform.ocr_models import model_dir, verify
 
 SCRIPT = Path(__file__).with_name("ocr_windows.ps1")
 LEASE_SECONDS = 140
 
 
-def scan(file, mime):
+class Page(TypedDict):
+    number: int
+    text: str
+
+
+class OcrEngine(Protocol):
+    def scan(self, file: bytes, mime: str) -> tuple[list[Page], int]: ...
+
+
+class RapidEngine:
+    def scan(self, file: bytes, mime: str) -> tuple[list[Page], int]:
+        try:
+            verify(model_dir())
+        except OSError as exc:
+            raise RuntimeError("Install requirements-ocr.txt and run python setup_ocr.py, then retry.") from exc
+        try:
+            result = subprocess.run(
+                [sys.executable, "-m", "savesense.platform.rapid_worker", mime],
+                cwd=SCRIPT.parent, input=file, capture_output=True, timeout=110,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise RuntimeError("Text recognition timed out. Try a smaller attachment.") from exc
+        if result.returncode:
+            raise RuntimeError("RapidOCR could not read this file. Check the OCR installation and attachment.")
+        output = json.loads(result.stdout)
+        return output["pages"], output["total"]
+
+
+class WindowsEngine:
+    def scan(self, file: bytes, mime: str) -> tuple[list[Page], int]:
+        return windows_scan(file, mime)
+
+
+def select_engine() -> OcrEngine:
+    if sys.platform == "win32" and os.getenv("SAVESENSE_OCR_ENGINE") != "rapidocr":
+        return WindowsEngine()
+    return RapidEngine()
+
+
+def scan(file: bytes, mime: str) -> tuple[list[Page], int]:
+    return select_engine().scan(file, mime)
+
+
+def windows_scan(file: bytes, mime: str) -> tuple[list[Page], int]:
     if os.name != "nt":
         raise RuntimeError("Attachment OCR requires Windows.")
     powershell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
@@ -29,11 +80,11 @@ def scan(file, mime):
     output = json.loads(result.stdout.decode("utf-8-sig"))
     if "error" in output:
         raise RuntimeError(output["error"])
-    pages = [{"number": page["number"], "text": page["text"][:20000]} for page in output["pages"]]
+    pages: list[Page] = [{"number": page["number"], "text": page["text"][:20000]} for page in output["pages"]]
     return pages, output["total"]
 
 
-def process_next(connect):
+def process_next(connect: Callable[[], AbstractContextManager[Connection]]) -> bool:
     current = time()
     lease = current + LEASE_SECONDS
     with connect() as db:
