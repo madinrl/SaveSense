@@ -383,7 +383,7 @@ def start_server(beta: bool = False) -> None:
             print(f"SaveSense is ready at {url}", flush=True)
             print("Keep this window open while using SaveSense.", flush=True)
             server.start_worker("ocr", run_ocr_worker, stop_workers, accounts)
-            if not beta and sys.platform == "win32":
+            if not beta and sys.platform in {"win32", "darwin", "linux"}:
                 server.start_worker(
                     "reminders", run_reminder_alerts, connect, server.server_port, stop_workers
                 )
