@@ -2,17 +2,21 @@
 import base64
 import json
 import os
+import sqlite3
 import unittest
+from contextlib import closing
 from http.client import HTTPConnection
 from pathlib import Path
 from tempfile import TemporaryDirectory, TemporaryFile
-from threading import Thread
+from threading import Event, Thread
+from time import monotonic, sleep
 from types import SimpleNamespace
 from unittest.mock import patch
 from uuid import uuid4
 
 import accounts
 import server
+from evaluation.fixtures import insert
 
 
 PASSWORD = "temporary test password"
@@ -25,9 +29,9 @@ class HttpSecurity(unittest.TestCase):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         root = Path(temp.name)
-        for mock in (patch.object(server, "DATA", root), patch.object(server.Handler, "log_message")):
-            mock.start()
-            self.addCleanup(mock.stop)
+        data = patch.object(server, "DATA", root)
+        data.start()
+        self.addCleanup(data.stop)
         self.users = accounts.Accounts(root / "beta")
         self.http = server.LocalServer(("127.0.0.1", 0), server.Handler, self.users)
         self.addCleanup(self.http.server_close)
@@ -58,6 +62,83 @@ class HttpSecurity(unittest.TestCase):
         for flag in ("HttpOnly", "SameSite=Lax", "Path=/"):
             self.assertIn(flag, cookie)
         return cookie.split(";")[0]
+
+    def log_rows(self, minimum):
+        deadline = monotonic() + 3
+        handler = self.http.logger.handlers[0]
+        while True:
+            handler.acquire()
+            try:
+                rows = [json.loads(line) for path in (server.DATA / "logs").glob("*.log*")
+                        for line in path.read_text(encoding="utf-8").splitlines()]
+            finally:
+                handler.release()
+            if len(rows) >= minimum:
+                return rows
+            if monotonic() >= deadline:
+                self.fail("Missing HTTP log entries")
+            sleep(0.01)
+
+    def test_private_log_schema_and_rotation(self):
+        cookie = self.session("privateuser")
+        uid = self.users.user(accounts.session_token(cookie))["id"]
+        payload = dict(kind="link", title="SecretTitle", url="https://secret.example/",
+                       note="SecretNote", page_text="SecretBody")
+        saved = self.request("POST", "items", 201, cookie, payload)
+        with closing(sqlite3.connect(self.users.library(uid) / "savesense.sqlite3")) as db:
+            pdf = insert(db, "PrivatePDF", ["HiddenOCRAnswer"])
+        reply = self.request("POST", "chat", 200, cookie, {"item_id": pdf, "question": "What does page 1 say?"})
+        self.assertEqual(reply["answer"], "HiddenOCRAnswer")
+        self.request("GET", "items/" + saved["id"] + "?q=PrivateQuery", 200, cookie)
+        request_id = self.headers["X-Request-ID"]
+        self.request("GET", "SecretPath", 404, cookie)
+        with patch.object(server, "list_items", side_effect=sqlite3.OperationalError("SecretDatabaseMessage")):
+            self.request("GET", "items", 500, cookie)
+        self.log_rows(6)
+        self.http.logger.handlers[0].maxBytes = 1
+        self.request("GET", "items?q=AnotherQuery", 200, cookie)
+        rows = self.log_rows(7)
+        self.assertEqual(len(list((server.DATA / "logs").glob("*.log*"))), 2)
+        for row in rows:
+            self.assertEqual(set(row), {"request_id", "route", "duration_ms", "status", "error_class"})
+            self.assertRegex(row["request_id"], r"^[a-f0-9]{32}$")
+            self.assertGreaterEqual(row["duration_ms"], 0)
+        by_id = {row["request_id"]: row for row in rows}
+        self.assertEqual(by_id[request_id]["route"], "/api/items/:id")
+        self.assertIn((500, "OperationalError"), [(r["status"], r["error_class"]) for r in rows])
+        for secret in [*payload.values(), "PrivatePDF", "HiddenOCRAnswer", "PrivateQuery", "AnotherQuery",
+                       "SecretPath", "SecretDatabaseMessage", PASSWORD, "privateuser", cookie, uid, pdf, saved["id"]]:
+            self.assertNotIn(secret, json.dumps(rows))
+
+    def test_diagnostics_and_worker_failures(self):
+        self.assertEqual(self.request("GET", "health"), {"app": "SaveSense", "ready": True})
+        self.request("GET", "diagnostics", 401)
+        cookie = self.session("privateuser")
+        stop = Event()
+        self.addCleanup(stop.set)
+        self.http.start_worker("ocr", stop.wait)
+        with patch.object(server, "SemanticSearch", side_effect=ImportError("PrivateModelPath")), \
+                patch.object(server, "LibraryReader", side_effect=RuntimeError("PrivateAnswer")):
+            self.http.start_worker("semantic", server.run_semantic_worker, self.http, stop)
+            self.http.start_worker("reader", server.load_library_reader, self.http)
+            for name in ("semantic", "reader"):
+                self.http.workers[name].join(3)
+        result = self.request("GET", "diagnostics", 200, cookie)
+        self.assertEqual(result["models"], {"semantic": "failed", "reader": "failed"})
+        self.assertEqual(result["workers"], {"ocr": "running", "reminders": "disabled",
+                                             "semantic": "failed", "reader": "failed"})
+        self.assertEqual(set(result["versions"]), {"python", "sqlite", "semantic_index"})
+        rows = self.log_rows(6)
+        self.assertEqual({row["error_class"] for row in rows if row["status"] == 500},
+                         {"ImportError", "RuntimeError"})
+        for secret in ("PrivateModelPath", "PrivateAnswer", "privateuser", cookie, str(server.DATA)):
+            self.assertNotIn(secret, json.dumps([rows, result]))
+        with patch.object(server, "LibraryReader", return_value=object()):
+            self.http.start_worker("reader", server.load_library_reader, self.http)
+            self.http.workers["reader"].join(3)
+        result = self.request("GET", "diagnostics", 200, cookie)
+        self.assertEqual(result["models"]["reader"], "ready")
+        self.assertEqual(result["workers"]["reader"], "finished")
 
     def test_session_host_origin_and_body_limits(self):
         for method, path in [("GET", "items"), ("GET", "tasks"), ("GET", "reminders"),

@@ -243,6 +243,7 @@ SaveSense/
 ├── Start SaveSense.cmd        Windows launcher for the original library
 ├── Start SaveSense Beta.cmd   Windows launcher for local accounts
 ├── server.py                  HTTP routes, SQLite schema, search and worker startup
+├── safe_logging.py            Rotating local logs with fixed route labels
 ├── accounts.py                Local beta credentials, sessions and library paths
 ├── backup_beta.py             Snapshot local beta account and library databases
 ├── capture.py                 Validate extension requests and deduplicate retries
@@ -338,6 +339,8 @@ To reproduce the search comparison, run `psql -f supabase/fixtures/search.sql` a
 - Dismiss a suggestion, approve another and check **Open**. Export, edit, preview and restore a ZIP. Confirm the earlier text returns.
 
 ## Security notes
+
+Open `/api/diagnostics` on the running local server to check Python, SQLite and semantic index versions, model readiness and worker states. The private beta requires sign-in. A finished reader worker is normal if its model is ready. The local server writes `data/logs/server-<port>.log` with up to three rotated copies of 1 MiB each. Match a response’s `X-Request-ID` to its log entry for the route label, status, duration and error class. Query strings, item IDs, request bodies, exception messages and tracebacks are omitted.
 
 - The original server binds to loopback and has no login. The private beta uses salted scrypt hashes and HttpOnly session cookies. Neither encrypts the library or ZIPs at the application level. Protect the PC, browser profile and backups.
 - Keep both Python modes private. Public use would require HTTPS, production identity and abuse controls, and an extension configured for the hosted origin. Local capture checks the extension origin format without pinning a single extension ID.
