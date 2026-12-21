@@ -25,7 +25,7 @@ A workshop time might be on page two of a scanned PDF, while its registration de
 
 ## Key features
 
-The **local app** has the full workflow. The [cloud beta](#where-your-data-lives) covers capture, storage and text search.
+The **local app** has the full workflow. The [cloud beta](#where-your-data-lives) covers capture, storage, text search, organization, tasks and approved reminders.
 
 - **Capture** — Save a page and its readable text from Chrome, write a note or upload a screenshot or PDF.
 - **Find** — Search by words or meaning, including text read from images, and filter by collection, tag, date, source or action status.
@@ -91,9 +91,16 @@ flowchart TD
 | --- | --- | --- |
 | Local app | `data/savesense.sqlite3` holds items, files, extracted text, vectors, collections, tasks and reminders. | Local search and Ask stay on the PC. Optional setup downloads models and packages. Opening external links contacts those sites. |
 | Private-library beta | `data/beta/accounts.sqlite3` stores usernames, salted password hashes and session records. Each account has a database under `data/beta/libraries/`. | Sign-in and library requests go to the same PC over loopback. No Supabase sync. |
-| Cloud beta | Supabase Auth holds accounts, Postgres holds saves and captured text, and `savesense-files` holds attachments. The browser and extension store separate sessions locally. | Sign-in details, saves, uploads and search queries go to the configured Supabase project. |
+| Cloud beta | Supabase Auth holds accounts. Postgres holds saves, captured text, collections, tags, favorites, tasks and reminders. The private `savesense-files` bucket holds attachments. The browser and extension store separate sessions locally. | Sign-in details, saves, uploads, organization and action data, and search queries go to the configured Supabase project. |
 
-The **cloud beta** lets you save all four item types, edit titles and notes, search saved text and filenames, and download private files. It lacks OCR, semantic search, Ask, collections, tasks, reminders and ZIP restore. Existing local libraries stay in SQLite.
+The **cloud beta** lets you save all four item types, edit titles and notes, search saved text and filenames, and download private files. Existing local libraries stay in SQLite. OCR, semantic search, Ask, automatic deadline detection, Windows notifications and ZIP restore remain local features.
+
+### Organize and follow up in the cloud
+
+- Choose **New collection**. Open a save to check multiple collections, set **Favorite** and add comma-separated tags. Search tags by text or combine the tag and collection filters with Favorites. **Manage collection** renames or removes a group without deleting saves.
+- On a saved item choose **Create task** to add one task with an editable checklist. **Tasks** lets you complete, reopen or edit work and return to its source.
+- Choose **Draft reminder**, review the source, edit the title and local due time, then **Approve reminder**. Create multiple reminders per item. **Reminders** supports editing, completion, reopening, one-hour snoozes and ICS downloads. Times are stored as UTC instants.
+- Due alerts appear in the open, visible library. Other devices' changes may take up to five minutes to appear or you can refresh. There is no background push, email sender or paid scheduler.
 
 ## Quick start
 
@@ -171,7 +178,7 @@ Reload the local extension, right-click its icon and enable **Save to private be
 
 ### Deploy the separate Supabase cloud beta
 
-1. Create a Supabase Free project. Run [001_private_library.sql](supabase/migrations/001_private_library.sql) once in the SQL Editor.
+1. On a fresh Supabase Free project, run [001_private_library.sql](supabase/migrations/001_private_library.sql) followed by [002_workspace.sql](supabase/migrations/002_workspace.sql) once in the SQL Editor. If 001 is already installed, apply only 002 before switching the website build. It rebuilds the derived search index and preserves saves. Existing extension uploads use the new defaults.
 2. Enable email confirmation. Set the hosted HTTPS origin as the Auth Site URL and an allowed redirect. Use confirmed dashboard test users or addresses that receive project emails. [Default Supabase mail is restricted to team members](https://supabase.com/docs/guides/auth/auth-smtp). Configure custom SMTP before external email signup.
 3. Copy the project URL and **publishable** key from the dashboard. Substitute the real public values below and choose a fresh output folder.
 
@@ -308,6 +315,8 @@ One Windows 11 x64 run with Python 3.13 and loaded CPU models indexed the 16 dev
 | Ask, warm query cache | 100 | 61.20 ms | 406.65 ms |
 
 ### Manual checks for a disposable library
+
+For a disposable Supabase test database with both migrations, run [workspace.sql](supabase/tests/workspace.sql) in the SQL Editor. It exercises two account identities, cross-account access, membership rollback, tag search and legacy extension inserts in a transaction that rolls back. This is separate from Python CI.
 
 - Capture a page and search for a body-only phrase. Upload a scanned PDF and verify a page-two citation opens the correct page.
 - Put conflicting workshop times in two collections. Compare answers, open both sources and ask an unrelated question to check abstention.
