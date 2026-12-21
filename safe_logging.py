@@ -1,11 +1,13 @@
 """Local telemetry with a fixed schema. Never pass request or exception text to logging."""
+from __future__ import annotations
+
 import json
 import logging
 import re
 from logging.handlers import RotatingFileHandler
+from pathlib import Path
 from time import perf_counter
 from uuid import uuid4
-
 
 MAX_BYTES = 1024 * 1024
 BACKUPS = 3
@@ -19,14 +21,14 @@ ROUTES = re.compile(
 )
 
 
-def route_name(path):
+def route_name(path: str) -> str:
     # Unknown paths (including arbitrary filenames) must never reach the log.
     path = path.partition("?")[0]
     route = re.sub(r"(?<=/)[a-f0-9]{32}(?=/|$)", ":id", path)
     return route if ROUTES.fullmatch(route) else "other"
 
 
-def create_logger(directory, port):
+def create_logger(directory: Path, port: int) -> logging.Logger:
     directory.mkdir(parents=True, exist_ok=True)
     # Different ports may run simultaneously. Avoid sharing a rotating file.
     logger = logging.Logger("savesense", logging.INFO)
@@ -37,7 +39,7 @@ def create_logger(directory, port):
     return logger
 
 
-def record(logger, route, status, started, error_type=None, request_id=None):
+def record(logger: logging.Logger, route: str, status: int, started: float, error_type: type[BaseException] | None = None, request_id: str | None = None) -> None:
     line = json.dumps({
         "request_id": request_id or uuid4().hex,
         "route": route,

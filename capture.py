@@ -1,15 +1,21 @@
 """Save pages on request from the local Chrome extension."""
+from __future__ import annotations
+
 import re
+import sqlite3
+from collections.abc import Callable
+
+from savesense.core.types import Payload
 
 EXTENSION_ORIGIN = re.compile(r"chrome-extension://[a-p]{32}")
 REQUEST_ID = re.compile(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}")
 
 
-def valid_origin(origin):
+def valid_origin(origin: str | None) -> bool:
     return bool(EXTENSION_ORIGIN.fullmatch(origin or ""))
 
 
-def capture_link(db, payload, create_item):
+def capture_link(db: sqlite3.Connection, payload: Payload, create_item: Callable[..., Payload]) -> Payload:
     db.execute("BEGIN IMMEDIATE")
     request_id = payload.get("request_id")
     if not isinstance(request_id, str) or not REQUEST_ID.fullmatch(request_id):

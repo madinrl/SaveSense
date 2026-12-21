@@ -1,4 +1,6 @@
 """Local beta accounts and browser sessions, separate from library databases."""
+from __future__ import annotations
+
 import hashlib
 import hmac
 import os
@@ -7,12 +9,13 @@ import secrets
 import shutil
 import sqlite3
 from collections import Counter
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from http.cookies import CookieError, SimpleCookie
+from pathlib import Path
 from threading import Lock
 from time import time
 from uuid import uuid4
-
 
 COOKIE = "savesense_beta"
 SESSION_AGE = 7 * 24 * 60 * 60
@@ -27,7 +30,7 @@ TOKEN = re.compile(r"[A-Za-z0-9_-]{43}")
 
 
 class Accounts:
-    def __init__(self, root):
+    def __init__(self, root: Path) -> None:
         self.root = root
         self.guard = Lock()
         self.active = Counter()
@@ -60,7 +63,7 @@ class Accounts:
         finally:
             db.close()
 
-    def register(self, name, password):
+    def register(self, name: object, password: object) -> dict[str, str]:
         name, password = credentials(name, password)
         salt = secrets.token_bytes(16)
         user = {"id": uuid4().hex, "name": name}
@@ -72,7 +75,7 @@ class Accounts:
             raise ValueError("Could not create this account.") from error
         return user
 
-    def login(self, name, password, ip="local"):
+    def login(self, name: object, password: object, ip: str = "local") -> dict[str, str] | None:
         name = name.strip().lower() if isinstance(name, str) else ""
         valid = isinstance(password, str) and 12 <= len(password) <= 128
         keys = (("name", name), ("ip", ip))
@@ -107,7 +110,7 @@ class Accounts:
         return None
 
     @contextmanager
-    def using_library(self, user_id):
+    def using_library(self, user_id: str) -> Iterator[bool]:
         # Admit concurrent reads and workers, but never reopen a deleted library.
         with self.guard, self.connect() as db:
             exists = bool(db.execute("SELECT 1 FROM users WHERE id=?", (user_id,)).fetchone())
@@ -122,7 +125,7 @@ class Accounts:
                     if not self.active[user_id]:
                         del self.active[user_id]
 
-    def change_password(self, user, password, confirmation):
+    def change_password(self, user: dict[str, str], password: object, confirmation: object) -> None:
         if password != confirmation:
             raise ValueError("The new passwords must match.")
         credentials(user["name"], password)
@@ -132,7 +135,7 @@ class Accounts:
             db.execute("UPDATE users SET salt=?, password_hash=? WHERE id=?", (salt, hashed, user["id"]))
             db.execute("DELETE FROM sessions WHERE user_id=?", (user["id"],))
 
-    def delete_account(self, user_id, confirmation, *, before_remove=None):
+    def delete_account(self, user_id: str, confirmation: object, *, before_remove: Callable[[str], None] | None = None) -> None:
         if confirmation != "DELETE" or not re.fullmatch("[a-f0-9]{32}", user_id):
             raise ValueError("Type DELETE to confirm account deletion.")
         with self.guard, self.connect() as db:
@@ -146,19 +149,19 @@ class Accounts:
                 if path.exists():
                     shutil.rmtree(path)
 
-    def start_session(self, user_id, previous=None, *, secure=False):
+    def start_session(self, user_id: str, previous: str | None = None, *, secure: bool = False) -> str:
         token = secrets.token_urlsafe(32)
         with self.connect() as db:
             db.execute("DELETE FROM sessions WHERE expires <= ? OR token_hash = ?", (time(), digest(previous)))
             db.execute("INSERT INTO sessions VALUES (?, ?, ?)", (digest(token), user_id, time() + SESSION_AGE))
         return cookie_header(token, SESSION_AGE, secure=secure)
 
-    def end_session(self, token, *, secure=False):
+    def end_session(self, token: str | None, *, secure: bool = False) -> str:
         with self.connect() as db:
             db.execute("DELETE FROM sessions WHERE token_hash = ?", (digest(token),))
         return cookie_header("", 0, secure=secure)
 
-    def user(self, token):
+    def user(self, token: str | None) -> dict[str, str] | None:
         if not token:
             return None
         with self.connect() as db:
@@ -168,10 +171,10 @@ class Accounts:
             """, (digest(token), time())).fetchone()
         return dict(row) if row else None
 
-    def library(self, user_id):
+    def library(self, user_id: str) -> Path:
         return self.root / "libraries" / user_id
 
-    def library_paths(self):
+    def library_paths(self) -> list[Path]:
         libraries = self.root / "libraries"
         return [db.parent for db in libraries.glob("*/savesense.sqlite3")]
 
@@ -193,7 +196,7 @@ def digest(token):
     return hashlib.sha256(token.encode("ascii")).hexdigest() if token else ""
 
 
-def session_token(header):
+def session_token(header: str | None) -> str | None:
     try:
         cookie = SimpleCookie(header or "").get(COOKIE)
     except CookieError:

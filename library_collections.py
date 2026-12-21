@@ -1,8 +1,12 @@
 """Collection names and many-to-many membership for saved items."""
+from __future__ import annotations
+
 import re
 import sqlite3
 import unicodedata
 from uuid import uuid4
+
+from savesense.core.types import Payload
 
 ITEM_ID = re.compile(r"[a-f0-9]{32}")
 
@@ -17,7 +21,7 @@ def name_parts(value):
     return name, key
 
 
-def list_collections(db):
+def list_collections(db: sqlite3.Connection) -> list[Payload]:
     rows = db.execute("""
         SELECT collections.id, collections.name, COUNT(collection_items.item_id) AS item_count
         FROM collections LEFT JOIN collection_items ON collection_id = collections.id
@@ -26,7 +30,7 @@ def list_collections(db):
     return [dict(row) for row in rows]
 
 
-def create_collection(db, name, item_id=None):
+def create_collection(db: sqlite3.Connection, name: object, item_id: str | None = None) -> Payload:
     name, key = name_parts(name)
     collection_id = uuid4().hex
     try:
@@ -38,7 +42,7 @@ def create_collection(db, name, item_id=None):
     return {"id": collection_id, "name": name}
 
 
-def rename_collection(db, collection_id, name):
+def rename_collection(db: sqlite3.Connection, collection_id: str, name: object) -> Payload | None:
     name, key = name_parts(name)
     try:
         updated = db.execute(
@@ -49,7 +53,7 @@ def rename_collection(db, collection_id, name):
     return {"id": collection_id, "name": name} if updated else None
 
 
-def item_memberships(db, item_id):
+def item_memberships(db: sqlite3.Connection, item_id: str) -> list[str]:
     return [
         row["collection_id"] for row in db.execute(
             "SELECT collection_id FROM collection_items WHERE item_id = ? ORDER BY collection_id", (item_id,)
@@ -57,7 +61,7 @@ def item_memberships(db, item_id):
     ]
 
 
-def update_memberships(db, item_id, collection_ids):
+def update_memberships(db: sqlite3.Connection, item_id: str, collection_ids: object) -> Payload | None:
     if not isinstance(collection_ids, list) or len(collection_ids) > 500 or any(
         not isinstance(collection_id, str) or not ITEM_ID.fullmatch(collection_id)
         for collection_id in collection_ids

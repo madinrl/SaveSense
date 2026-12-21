@@ -1,0 +1,4 @@
+# Ruff checks Python syntax, imports and common mistakes in CI.
+ruff==0.12.12
+# Mypy checks the new Python package in strict mode.
+mypy==1.18.2

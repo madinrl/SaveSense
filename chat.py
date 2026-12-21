@@ -1,7 +1,15 @@
 """Answer questions by extracting and citing text already saved in the library."""
+from __future__ import annotations
+
+from collections.abc import Callable, Iterator
+from typing import TYPE_CHECKING
+
+from savesense.core.types import Payload
+
+if TYPE_CHECKING:
+    from semantic import SemanticSearch
 import re
 import sys
-from pathlib import Path
 
 from semantic import MODEL_ROOT, chunks
 
@@ -12,12 +20,12 @@ TOPIC_WORDS = set("about after and ask can could did do does find from give have
 ANSWER_MARGIN = 2.0
 
 
-def chat_configured():
+def chat_configured() -> bool:
     return all((CHAT_ROOT / name).is_file() for name in ("model.onnx", "tokenizer.json"))
 
 
 class LibraryReader:
-    def __init__(self):
+    def __init__(self) -> None:
         deps = str(MODEL_ROOT / "deps")
         if deps not in sys.path:
             sys.path.insert(0, deps)
@@ -64,7 +72,7 @@ class LibraryReader:
         return sorted(answers, key=lambda row: row[0], reverse=True)
 
 
-def source_passages(item, pages, requested_page=None):
+def source_passages(item: Payload, pages: list[Payload], requested_page: int | None = None) -> Iterator[tuple[int | None, str, str]]:
     if requested_page is None:
         for text in chunks(item["note"]):
             yield None, text, "note"
@@ -74,7 +82,7 @@ def source_passages(item, pages, requested_page=None):
                 yield page["number"], text, "web" if page["number"] is None else "ocr"
 
 
-def rank_passages(question, sources, words, semantic):
+def rank_passages(question: str, sources: list[Payload], words: Callable[[str], list[str]], semantic: SemanticSearch | None) -> list[Payload]:
     if not sources:
         return []
     topics = set(words(question)) - TOPIC_WORDS
@@ -96,7 +104,7 @@ def cite(source):
     return {key: source[key] for key in ("item_id", "title", "kind", "page", "text", "origin")}
 
 
-def answer_question(question, passages, reader, show_page=False, collection_scoped=False):
+def answer_question(question: str, passages: list[Payload], reader: LibraryReader | None, show_page: bool = False, collection_scoped: bool = False) -> Payload:
     if not passages:
         location = "this collection" if collection_scoped else "your saved items"
         return {"answer": f"I couldn’t find an answer in {location}. Try naming an item or asking a more specific question.",
