@@ -2,9 +2,10 @@
 
 SaveSense helps students and researchers turn saved links, notes, screenshots and PDFs into cited answers and reminders, all on their own computer.
 
-| License badge | Python badge | Live demo | Demo video |
-| --- | --- | --- | --- |
-| TODO · no project license | TODO · Python 3.10+ | TODO · add public URL | TODO · add walkthrough URL |
+[![Python tests](https://github.com/madhur12031203/SaveSense/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/madhur12031203/SaveSense/actions/workflows/tests.yml)
+[![AI evaluation](https://github.com/madhur12031203/SaveSense/actions/workflows/evaluation.yml/badge.svg?branch=main)](https://github.com/madhur12031203/SaveSense/actions/workflows/evaluation.yml)
+
+Python 3.10+ · [Measured results](#testing-and-evaluation) · [License](#license-and-acknowledgements) · Live demo and video pending
 
 ## Screenshots
 
@@ -252,26 +253,52 @@ SaveSense/
 ├── build_cloud.py             Package website and extension with public config
 ├── supabase/migrations/       Postgres schema, search index and access policies
 ├── docs/images/               Screenshots and capture checklist
+├── tests/                     Offline Python regression tests
+├── evaluation/                Labeled cases, model runner and baseline report
+├── .github/workflows/         Python, packaging, JavaScript and AI checks
 └── data/                      Generated databases, model files and backups (ignored)
 ```
 
 ## Testing and evaluation
 
-**Automated test suite** — Not yet implemented. The server checks `/api/health` on startup. The Windows notification script has a diagnostic mode that checks notification history. Neither measures answer quality.
+Run the offline suite with **`python -m unittest discover -v`**. It uses temporary SQLite databases to test capture retries, edits, PDF page citations, collection scope, approval, backups and local accounts. GitHub Actions runs it on Windows and Linux with Python 3.10 and 3.13, checks JavaScript syntax and packages the cloud build using dummy values. No deployment runs.
+
+For the real MiniLM and TinyRoBERTa evaluation, install the models once, then run the checks.
+
+```sh
+python setup_chat.py
+python -m evaluation.run --check
+```
+
+The runner writes per-query ranks, evidence, timings, model hashes and runtime versions to `data/evaluation.json`. The AI workflow uploads this file as an artifact. See the [local baseline](evaluation/baseline.json), [labeled cases](evaluation/cases.json) and [scoring method](evaluation/README.md).
+
+### Results on a synthetic library
+
+Each of 16 paraphrases targets one saved item. The deliberately low word overlap favors semantic search. PDF and screenshot text is supplied directly, so OCR quality is outside this test.
+
+| Search method | Expected item first | In top five |
+| --- | ---: | ---: |
+| Keyword only | 0/16 | 1/16 |
+| MiniLM only | 14/16 | 14/16 |
+| SaveSense combined ranking | 10/16 | 14/16 |
+
+Ask returned **9/10 exact answers with supporting citations**. All nine citations matched the expected item, page and passage. It returned excerpts for the basil question instead of asserting an answer. It abstained on [5/5 unsupported questions](evaluation/negative.json). These small checks do not estimate accuracy on user libraries.
+
+### Local performance
+
+One Windows 11 x64 run with Python 3.13 and loaded CPU models indexed 16 items in 772 ms. Times cover Python and SQLite work, excluding model startup, OCR, HTTP and rendering. Machine load affects results.
+
+| Operation | Calls | Median | 95th percentile |
+| --- | ---: | ---: | ---: |
+| Keyword search | 160 | 1.24 ms | 4.48 ms |
+| Combined search, query cache cleared | 160 | 5.58 ms | 9.68 ms |
+| Ask, warm query cache | 100 | 22.10 ms | 47.95 ms |
 
 ### Manual checks for a disposable library
 
 - Capture a page and search for a body-only phrase. Upload a scanned PDF and verify a page-two citation opens the correct page.
 - Put conflicting workshop times in two collections. Compare answers, open both sources and ask an unrelated question to check abstention.
 - Dismiss a suggestion, approve another and check **Open**. Export, edit, preview and restore a ZIP. Confirm the earlier text returns.
-
-**Evaluation placeholders** — Record the labeled test set, model revisions and sample counts alongside any future results.
-
-| Measure | How to score | Result |
-| --- | --- | --- |
-| Retrieval accuracy | Queries with the expected item in the top five / labeled queries | Unmeasured |
-| Citation correctness | Citations whose item and page support the answer / citations reviewed | Unmeasured |
-| Abstention accuracy | Unanswerable questions without an asserted answer / unanswerable questions | Unmeasured |
 
 ## Security notes
 
@@ -287,8 +314,8 @@ The search and answer models target English. OCR quality depends on the scan and
 
 **Proposed next steps**
 
-- Add regression tests for PDF citations, collection isolation, backup restore and cloud ownership policies.
-- Measure retrieval and abstention on labeled questions before tuning thresholds.
+- Test cloud ownership policies against a disposable Supabase instance.
+- Expand the labeled corpus with exact lookups, ambiguous questions and larger libraries before tuning ranking.
 - Evaluate cross-platform OCR and notifications, then assess cloud feature gaps against privacy and hosting costs.
 
 ## License and acknowledgements
@@ -301,6 +328,6 @@ No project `LICENSE` file is present. The third-party licenses below cover their
 
 ### TODO
 
-- Choose a project license, add badges and provide verified demo and video URLs.
+- Choose a project license and provide verified demo and video URLs.
 - Confirm a private security reporting channel.
 - Verify the core app and model setup on macOS and Linux.

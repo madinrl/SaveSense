@@ -1,0 +1,27 @@
+name: Python tests
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  regression:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.10", "3.13"]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m unittest discover -v
+      - name: Package cloud site and extension with dummy configuration
+        run: python build_cloud.py --project-url https://project-ref.supabase.co --publishable-key sb_publishable_EXAMPLE --website-url https://site.example --output dist-cloud-ci
+      - name: Check JavaScript syntax
+        shell: bash
+        run: |
+          for file in static/*.js chrome-extension/*.js cloud/*.js; do
+            node --input-type=module --check < "$file"
+          done

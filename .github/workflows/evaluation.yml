@@ -1,0 +1,25 @@
+name: AI evaluation
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  models:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install local ONNX models and dependencies
+        run: python setup_chat.py
+      - name: Measure search, citations, abstention and latency
+        run: |
+          set -o pipefail
+          python -m evaluation.run --check | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: savesense-evaluation
+          path: data/evaluation.json
+          if-no-files-found: warn
