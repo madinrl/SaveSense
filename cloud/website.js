@@ -1,6 +1,7 @@
 import { config } from './config.js';
 import { SaveSenseCloud, CloudError } from './supabase-client.js';
 import { icon } from './icons.js';
+import { createWorkspace } from './workspace.js';
 
 const $ = selector => document.querySelector(selector);
 const isHome = new URLSearchParams(location.search).get('view') !== 'library';
@@ -17,7 +18,7 @@ const storageKey = 'savesense-account:' + config.supabaseUrl;
 const cloud = new SaveSenseCloud(config, {
   read: () => JSON.parse(localStorage.getItem(storageKey) || 'null'),
   write: session => session ? localStorage.setItem(storageKey, JSON.stringify(session)) : localStorage.removeItem(storageKey),
-});
+}, () => session?.user.id);
 const credentials = $('#credentials');
 const form = $('#item-form');
 const dialog = $('#editor');
@@ -35,6 +36,7 @@ let query = '';
 let kindFilter = '';
 let listing = 0;
 let statusTimer;
+const workspace = createWorkspace({ cloud, account: () => session, refresh, openItem, message, handle });
 
 function message(text) {
   clearTimeout(statusTimer);
@@ -48,13 +50,20 @@ function renderAccount(account) {
   session = account;
   listing++;
   if (dialog.open) dialog.close();
+  workspace.reset();
+  form.reset();
+  search.reset();
+  editing = null;
+  $('#snapshot p').textContent = '';
+  $('#source').removeAttribute('href');
+  $('#action-feedback').textContent = '';
+  message('');
   $('#auth').hidden = Boolean(session);
   $('#library').hidden = !session;
   document.body.classList.toggle('sign-in-page', !session);
   $('#saves').replaceChildren();
   $('#identity').textContent = session?.user.email || '';
   if (session) {
-    search.reset();
     query = '';
     setFilter('');
     refresh();
@@ -87,6 +96,12 @@ function card(item, index) {
   source.className = 'card-source';
   source.textContent = domain || labels[item.kind];
   top.append(tile, source);
+  if (item.favorite) {
+    const star = document.createElement('span');
+    star.className = 'favorite-star';
+    star.innerHTML = icon('star') + '<span class="sr-only">Favorite</span>';
+    top.append(star);
+  }
   const title = document.createElement('strong');
   title.textContent = item.title;
   const description = document.createElement('span');
@@ -107,31 +122,50 @@ function card(item, index) {
     description.textContent = domain;
   }
   if (description.textContent) button.append(description);
-  button.append(meta);
-  button.addEventListener('click', async () => {
-    try {
-      const key = new URLSearchParams({ id: 'eq.' + item.id, select: '*' });
-      const response = await cloud.authenticated('/rest/v1/saves?' + key, {});
-      const [record] = await response.json();
-      if (record && session?.user.id === record.owner_id) edit(record);
-    } catch (error) {
-      handle(error);
+  if (item.tags?.length) {
+    const tags = document.createElement('span');
+    tags.className = 'item-tags';
+    for (const tag of item.tags.slice(0, 4)) {
+      const chip = document.createElement('span');
+      chip.textContent = tag;
+      tags.append(chip);
     }
-  });
+    button.append(tags);
+  }
+  button.append(meta);
+  button.addEventListener('click', () => openItem(item.id));
   return button;
+}
+
+async function openItem(id) {
+  const owner = session;
+  try {
+    const key = new URLSearchParams({ id: 'eq.' + id, select: '*,save_collections(collection_id),tasks(*)' });
+    const response = await cloud.authenticated('/rest/v1/saves?' + key, {});
+    const [record] = await response.json();
+    if (owner !== session || dialog.open) return;
+    if (!record || session?.user.id !== record.owner_id) throw new Error('This item is no longer available.');
+    if (!Array.isArray(record.tasks)) record.tasks = record.tasks ? [record.tasks] : [];
+    edit(record);
+  } catch (error) {
+    if (owner === session) handle(error);
+  }
 }
 
 async function refresh(append = false) {
   const request = ++listing;
+  if (!session) return;
+  if (workspace.isAction()) return workspace.listActions(append);
   if (!append) offset = 0;
   const params = new URLSearchParams({
-    select: 'id,kind,title,note,url,attachment_name,created_at', order: 'created_at.desc,id.desc',
+    select: 'id,kind,title,note,url,attachment_name,created_at,tags,favorite', order: 'created_at.desc,id.desc',
     limit: String(pageSize), offset: String(offset),
   });
   if (query) params.set('search_document', 'wfts(simple).' + query);
   if (kindFilter) params.set('kind', 'eq.' + kindFilter);
+  workspace.filter(params);
   $('.library-sky').classList.toggle('is-searching', Boolean(query));
-  $('#library-heading').textContent = query ? 'Search results' : 'My library';
+  $('#library-heading').textContent = query ? 'Search results' : workspace.heading();
   $('#more').hidden = true;
   try {
     const response = await cloud.authenticated('/rest/v1/saves?' + params, {});
@@ -142,7 +176,9 @@ async function refresh(append = false) {
     if (!rows.length && !append) {
       const empty = document.createElement('p');
       empty.className = 'empty';
-      empty.textContent = query ? 'No matching saves.' : 'Save a page with Chrome or add your first item here.';
+      empty.textContent = query || kindFilter || $('#collection').value || $('#tag').value ? 'No matching saves.' :
+        workspace.heading() === 'Favorites' ? 'Select Favorite on a saved item to see it here.' :
+        'Save a page with Chrome or add your first item here.';
       grid.append(empty);
     }
     grid.append(...rows.map(card));
@@ -175,6 +211,8 @@ function setKind() {
 function edit(item = null) {
   editing = item;
   form.reset();
+  workspace.prepare(item);
+  $('#action-feedback').textContent = '';
   $('#editor-error').textContent = '';
   $('#editor-title').textContent = item ? 'Saved item' : 'Save item';
   $('#item-submit').textContent = item ? 'Save changes' : 'Save item';
@@ -198,18 +236,15 @@ function edit(item = null) {
 async function saveItem() {
   const title = form.elements.title.value.trim();
   const note = form.elements.note.value.trim();
+  const favorite = form.elements.favorite.checked;
+  const organization = workspace.organization();
   if (!title) throw new Error('Enter a title.');
   if (editing) {
-    const params = new URLSearchParams({ id: 'eq.' + editing.id });
-    const response = await cloud.authenticated('/rest/v1/saves?' + params, {
-      method: 'PATCH', headers: { Prefer: 'return=representation' }, json: { title, note },
-    });
-    if (!(await response.json()).length) throw new Error('This item is no longer available.');
-    return;
+    return workspace.save({ id: editing.id, title, note, favorite }, false, organization);
   }
   const kind = form.elements.kind.value;
   const id = crypto.randomUUID();
-  const item = { id, kind, title, note, owner_id: session.user.id };
+  const item = { id, kind, title, note, favorite, owner_id: session.user.id };
   if (kind === 'link') {
     const url = new URL(form.elements.url.value);
     if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) throw new Error('Enter a web URL.');
@@ -224,10 +259,10 @@ async function saveItem() {
     item.attachment_path = item.owner_id + '/' + id;
     item.attachment_name = file.name.slice(0, 255);
     await cloud.upload(item.attachment_path, file);
+    if (session?.user.id !== item.owner_id) throw new Error('Your account changed. Refresh and try again.');
   }
   try {
-    const saved = await cloud.save(item);
-    if (!saved?.id) throw new Error('SaveSense could not confirm this save.');
+    await workspace.save(item, true, organization);
   } catch (error) {
     if (item.attachment_path && error instanceof CloudError && error.status >= 400 && error.status < 500) {
       await cloud.removeFile(item.attachment_path).catch(() => {});
@@ -270,19 +305,29 @@ $('#sign-out').addEventListener('click', async () => {
   }
 });
 
-document.querySelectorAll('[data-save]').forEach(button => button.addEventListener('click', () => edit()));
+document.querySelectorAll('[data-save]').forEach(button => button.addEventListener('click', () => {
+  try { edit(); } catch (error) { handle(error); }
+}));
+$('#task-open').onclick = () => workspace.start('tasks', editing.tasks[0], editing);
+$('#reminder-open').onclick = () => workspace.start('reminders', null, editing);
 $('#close').addEventListener('click', () => dialog.close());
 form.elements.kind.addEventListener('change', setKind);
 form.addEventListener('submit', async event => {
   event.preventDefault();
+  const owner = session;
+  if ($('#item-submit').disabled) return;
   $('#item-submit').disabled = $('#close').disabled = true;
   $('#editor-error').textContent = '';
   try {
     await saveItem();
+    if (session !== owner) return;
     dialog.close();
+    await workspace.loadFilters();
+    if (session !== owner) return;
     refresh();
     message('Saved.');
   } catch (error) {
+    if (session !== owner) return;
     if (error.status === 401) handle(error);
     else $('#editor-error').textContent = error.message;
   } finally {
@@ -318,9 +363,13 @@ search.elements.query.addEventListener('search', () => {
   if (!search.elements.query.value && query) search.requestSubmit();
 });
 document.addEventListener('keydown', event => {
-  if (!session || dialog.open || event.key !== '/' || event.ctrlKey || event.metaKey ||
+  if (!session || document.querySelector('dialog[open]') || event.key !== '/' || event.ctrlKey || event.metaKey ||
       event.target.closest('input, textarea, select, [contenteditable]')) return;
   event.preventDefault();
+  if (workspace.isAction()) {
+    workspace.browse();
+    refresh();
+  }
   search.elements.query.focus();
 });
 const filterButtons = document.querySelectorAll('button[data-kind]');
@@ -348,7 +397,11 @@ for (const button of layoutButtons) button.addEventListener('click', () => {
 setLayout(localStorage.getItem('savesense-cloud-layout') === 'list' ? 'list' : 'grid');
 for (const element of document.querySelectorAll('[data-icon]')) element.innerHTML = icon(element.dataset.icon);
 $('#more').addEventListener('click', () => refresh(true));
-window.addEventListener('focus', () => { if (session && !dialog.open) refresh(); });
+window.addEventListener('focus', async () => {
+  if (!session || document.querySelector('dialog[open]')) return;
+  await workspace.loadFilters();
+  if (session && !document.querySelector('dialog[open]')) refresh();
+});
 window.addEventListener('storage', event => {
   if (!isHome && event.key === storageKey) {
     cloud.session().then(account => {

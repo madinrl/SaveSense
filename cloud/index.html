@@ -185,7 +185,10 @@
     <aside class="sidebar">
       <a class="brand" href="/" aria-label="SaveSense home"><svg class="brand-mark" aria-hidden="true" viewBox="0 0 64 64"><use href="#savesense-mark"/></svg><span>SaveSense</span></a>
       <nav aria-label="Workspace">
-        <a class="nav-button active" href="?view=library" aria-current="page"><span data-icon="library"></span>Library</a>
+        <button class="nav-button active" data-mode="library" aria-current="page"><span data-icon="library"></span>Library</button>
+        <button class="nav-button" data-mode="favorites"><span data-icon="star"></span>Favorites</button>
+        <button class="nav-button" data-mode="tasks"><span data-icon="tasks"></span>Tasks</button>
+        <button class="nav-button" data-mode="reminders"><span data-icon="bell"></span>Reminders</button>
       </nav>
       <div class="sidebar-footer"><span class="profile-mark" data-icon="user"></span><div><strong>Cloud library</strong><small id="identity"></small></div></div>
     </aside>
@@ -252,7 +255,22 @@
             </g>
           </svg>
         </header>
+        <button type="button" id="due-alert" hidden></button>
+        <section id="actions-view" hidden aria-labelledby="library-heading">
+          <div class="filters">
+            <button type="button" data-done="false" class="active" aria-pressed="true">Open</button>
+            <button type="button" data-done="true" aria-pressed="false">Completed</button>
+          </div>
+          <div id="actions-list" aria-live="polite"></div>
+          <button type="button" class="button secondary cloud-more" id="actions-more" hidden>Show more</button>
+        </section>
         <section class="cloud-saves library" aria-labelledby="library-heading">
+          <div class="organize-bar">
+            <select id="collection" aria-label="Filter by collection"><option value="">Entire library</option></select>
+            <button class="button secondary" id="new-collection"><span data-icon="plus"></span>New collection</button>
+            <button class="button secondary" id="manage-collection" hidden>Manage collection</button>
+            <select id="tag" aria-label="Filter by tag"><option value="">All tags</option></select>
+          </div>
           <div class="library-switches">
           <div class="filters" aria-label="Filter by item type">
             <button type="button" data-kind="" aria-pressed="true" class="active">All items</button>
@@ -280,6 +298,11 @@
         <a id="source" target="_blank" rel="noopener noreferrer" hidden>Open original page</a>
         <button class="button secondary" id="download" type="button" hidden>Download attachment</button>
         <details id="snapshot" class="recognized-text" hidden><summary>Saved page text</summary><p class="ocr-text"></p></details>
+        <div class="source-actions">
+          <button class="button secondary" type="button" id="task-open"><span data-icon="tasks"></span><span>Create task</span></button>
+          <button class="button secondary" type="button" id="reminder-open"><span data-icon="bell"></span>Draft reminder</button>
+        </div>
+        <small id="action-feedback" role="status"></small>
       </div>
       <form id="item-form">
         <label class="form-field" id="type-field">Item type<select name="kind">
@@ -290,10 +313,31 @@
         <label class="form-field" id="url-field">URL<input type="url" name="url" maxlength="2048"></label>
         <label class="form-field" id="file-field" hidden>Attachment<input type="file" name="file"><small>Up to 8 MB</small></label>
         <label class="form-field">Note<textarea name="note" rows="4" maxlength="20000"></textarea></label>
+        <label class="cloud-check"><input type="checkbox" name="favorite"><span data-icon="star"></span>Favorite</label>
+        <label class="form-field">Tags<input name="tags" maxlength="840" placeholder="design, reading, ideas"><small>Separate up to 20 tags with commas.</small></label>
+        <fieldset id="membership"><legend>Collections</legend><div id="choices"></div></fieldset>
         <p class="form-error" id="editor-error" role="alert"></p>
         <div class="dialog-actions"><button class="button primary" id="item-submit" type="submit">Save item</button></div>
       </form>
     </div>
+  </dialog>
+  <dialog id="organizer" aria-labelledby="organizer-heading">
+    <form id="organizer-form" class="cloud-dialog">
+      <div class="dialog-heading"><h2 id="organizer-heading"></h2><button class="button secondary" id="dismiss-organizer" type="button">Cancel</button></div>
+      <p id="action-source" hidden></p>
+      <label class="form-field"><span id="name-label">Title</span><input name="label" required maxlength="150"></label>
+      <section id="task-fields" hidden>
+        <div id="checklist"></div>
+        <button type="button" class="button secondary" id="add-step">+ Add step</button>
+        <label class="cloud-check"><input type="checkbox" name="completed">Task completed</label>
+      </section>
+      <label class="form-field" id="due-field" hidden>Due date and time<input type="datetime-local" name="due" step="60"><small id="zone"></small></label>
+      <p class="form-error" role="alert" id="organizer-error"></p>
+      <div class="dialog-actions">
+        <button type="button" class="text-button danger" id="remove-action" hidden>Delete</button>
+        <button type="submit" class="button primary" id="confirm-action"></button>
+      </div>
+    </form>
   </dialog>
 </body>
 </html>
