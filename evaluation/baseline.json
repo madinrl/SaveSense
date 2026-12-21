@@ -17,7 +17,7 @@
       16
     ],
     "combined@1": [
-      10,
+      14,
       16
     ],
     "combined@5": [
@@ -42,21 +42,21 @@
     ]
   },
   "timing": {
-    "index_ms": 772.019,
+    "index_ms": 1974.066,
     "keyword": {
       "samples": 160,
-      "median_ms": 1.244,
-      "p95_ms": 4.477
+      "median_ms": 3.849,
+      "p95_ms": 6.905
     },
     "combined": {
       "samples": 160,
-      "median_ms": 5.583,
-      "p95_ms": 9.684
+      "median_ms": 14.303,
+      "p95_ms": 32.463
     },
     "ask": {
       "samples": 100,
-      "median_ms": 22.096,
-      "p95_ms": 47.948
+      "median_ms": 61.203,
+      "p95_ms": 406.652
     }
   },
   "searches": [
@@ -79,7 +79,7 @@
       "expected": "Kitchen journal",
       "keyword": null,
       "semantic": 1,
-      "combined": 2
+      "combined": 1
     },
     {
       "query": "when to take novels back",
@@ -93,7 +93,7 @@
       "expected": "Garden log",
       "keyword": null,
       "semantic": 1,
-      "combined": 2
+      "combined": 1
     },
     {
       "query": "starting point for a forest hike",
@@ -121,7 +121,7 @@
       "expected": "Community hall",
       "keyword": null,
       "semantic": 1,
-      "combined": 2
+      "combined": 1
     },
     {
       "query": "gallery show of pictures",
@@ -170,7 +170,7 @@
       "expected": "Conference travel",
       "keyword": null,
       "semantic": 1,
-      "combined": 4
+      "combined": 1
     }
   ],
   "answers": [
@@ -350,6 +350,140 @@
       "abstained": true
     }
   ],
+  "ranking": {
+    "scores": {
+      "paraphrase": {
+        "queries": 52,
+        "top1": 31,
+        "top5": 38,
+        "mrr": 0.6571
+      },
+      "mixed": {
+        "queries": 32,
+        "top1": 30,
+        "top5": 32,
+        "mrr": 0.9688
+      },
+      "exact": {
+        "queries": 20,
+        "top1": 20,
+        "top5": 20,
+        "mrr": 1.0
+      },
+      "overall": {
+        "queries": 104,
+        "top1": 81,
+        "top5": 90,
+        "mrr": 0.8189
+      }
+    },
+    "ranks": {
+      "which track for the night train to Japan's old capital": 2,
+      "revised airport departure time in Norway": null,
+      "documents needed to pick up a hired vehicle": 1,
+      "pedestrian route blocked by high water": null,
+      "evening ferry back from the island": 1,
+      "what can I carry on a plane": 1,
+      "free morning food at the inn": 3,
+      "travel document expiry rules": 2,
+      "how to fix a flat bicycle tyre": 1,
+      "clothing for trekking in rain": 1,
+      "spiced dal recipe": null,
+      "when to cut freshly baked bread": 1,
+      "plant based midday meal": 2,
+      "ingredients to buy for fruit cupcakes": 2,
+      "how long to brew matcha alternatives": null,
+      "storage duration for chilled broth": 1,
+      "weekend evening dining booking": 3,
+      "alternative to dairy fat in desserts": 1,
+      "where to put a flower that needs shade": 1,
+      "watering advice for potted plants": null,
+      "when to sow root vegetables": null,
+      "next vaccination for my dog": 1,
+      "grooming a fluffy pet": 1,
+      "how to stop a leaking faucet": 1,
+      "removing fluff from laundry machine": 1,
+      "why electricity usage increased": 1,
+      "upfront payment for leasing a flat": null,
+      "protecting dishes during relocation": null,
+      "how early to apply for vacation": 1,
+      "when do I get paid at work": 1,
+      "job question about handling conflict": null,
+      "improving the first section of a CV": null,
+      "building a pension fund from income": null,
+      "why my payment card stopped working": 1,
+      "logging household expenses in a table": 1,
+      "how long customers have to settle charges": 1,
+      "where to check out university reading material": 1,
+      "venue for the end of term life sciences assessment": 1,
+      "study method for long term retention": null,
+      "learning pronunciation through audio": null,
+      "keeping low light pictures sharp": 1,
+      "outdoor evening music performance": 1,
+      "keyboard exercises for better timing": 1,
+      "mixing primary colours in art class": 1,
+      "hiking rules around wildlife": 1,
+      "early morning aquatic exercise": 1,
+      "cardio training with bursts of speed": 1,
+      "first moves for minor pieces on the board": null,
+      "checking software for bugs prior to deployment": 2,
+      "storage capacity warning for SQL": 1,
+      "making paragraphs easier to read on screen": 1,
+      "subtitles for deaf viewers": 1,
+      "afternoon design workshop location": 1,
+      "logo discussion over lunch": 1,
+      "eye protection in the laser workshop": 1,
+      "Madrid airport gate details": 1,
+      "why is the Madrid plane late": 1,
+      "daily food spending in Spain": 1,
+      "where to report missing bags": 1,
+      "Osaka train departure platform": 1,
+      "Sunday cycling route closure": 1,
+      "distance for the lake bike ride": 1,
+      "Friday pasta making lesson": 1,
+      "when do conference sandwiches get delivered": 1,
+      "hotel cost to leave after normal checkout": 1,
+      "how to prop up tomato vines": 1,
+      "penalty for returning library books late": 1,
+      "new venue for chess tournament": 1,
+      "deadline for scholarship paperwork": 1,
+      "qualifications for the analytics role": 1,
+      "which day can I work from home": 1,
+      "where did my tax money go": 1,
+      "how often does the bank pay deposit interest": 1,
+      "why did the release slip": 2,
+      "what to save before database upgrade": 1,
+      "why did the website build fail": 1,
+      "speed up code review with smaller changes": 1,
+      "early morning portrait shoot location": 1,
+      "where to find abstract art in the gallery": 1,
+      "where are we sitting for the recital": 1,
+      "Sunday swim classes for kids": 1,
+      "when to buy new running shoes": 1,
+      "digital copy of economics course book": 1,
+      "where to collect the parcel": 2,
+      "travel journal": 1,
+      "AX729": 1,
+      "612": 1,
+      "design systems": 1,
+      "meeting agenda": 1,
+      "ZX8147": 1,
+      "HT483": 1,
+      "release notes": 1,
+      "garden supplies": 1,
+      "TR912": 1,
+      "BK317": 1,
+      "camera settings": 1,
+      "payroll checklist": 1,
+      "QX501": 1,
+      "B17": 1,
+      "study plan": 1,
+      "flight checklist": 1,
+      "4286": 1,
+      "MK901": 1,
+      "workshop schedule": 1
+    }
+  },
   "environment": {
     "python": "3.13.14",
     "platform": "Windows-11-10.0.26300-SP0",
@@ -363,6 +497,7 @@
     "MiniLM": "b941bf19f1f1283680f449fa6a7336bb5600bdcd5f84d10ddc5cd72218a0fd21",
     "TinyRoBERTa": "4db70e7a019e32bf652fb9d30a5c24d18b6949fae2f1dd00d9fe6d43052b77cd",
     "cases": "da1709b8e35de7e806be6f8ee704b5909bb2ab6d0ed6405297507f6269863ada",
-    "negative": "521bc1e3b1bac5e3d512076866ccf5a73a48692985688619fed084674e9553fe"
+    "negative": "521bc1e3b1bac5e3d512076866ccf5a73a48692985688619fed084674e9553fe",
+    "search": "5e6803f14743b1c592181980cf95c56e61e0f70042434582771a7f0a30a87d82"
   }
 }

@@ -272,7 +272,20 @@ python -m evaluation.run --check
 
 The runner writes per-query ranks, evidence, timings, model hashes and runtime versions to `data/evaluation.json`. The AI workflow uploads this file as an artifact. See the [local baseline](evaluation/baseline.json), [labeled cases](evaluation/cases.json) and [scoring method](evaluation/README.md).
 
-### Results on a synthetic library
+### Ranking on 104 held-out searches
+
+The local app now gives less weight to partial keyword matches when semantic search is active. On a [separate synthetic library](evaluation/search.json), 32 targets moved up, 71 stayed at the same rank and one parcel pickup query slipped from first to second. These are regression examples, not a sample of user searches.
+
+| Expected item ranked first | [Previous ranking](evaluation/before.json) | [Updated ranking](evaluation/baseline.json) |
+| --- | ---: | ---: |
+| Paraphrases | 10/52 | 31/52 |
+| Mixed keyword and descriptive searches | 27/32 | 30/32 |
+| Exact titles and codes | 20/20 | 20/20 |
+| Overall | 57/104 (54.8%) | 81/104 (77.9%) |
+
+Top-five hits rose from 84 to 90 out of 104. Mean reciprocal rank increased from 0.6614 to 0.8189.
+
+### Original development set
 
 Each of 16 paraphrases targets one saved item. The deliberately low word overlap favors semantic search. PDF and screenshot text is supplied directly, so OCR quality is outside this test.
 
@@ -280,19 +293,19 @@ Each of 16 paraphrases targets one saved item. The deliberately low word overlap
 | --- | ---: | ---: |
 | Keyword only | 0/16 | 1/16 |
 | MiniLM only | 14/16 | 14/16 |
-| SaveSense combined ranking | 10/16 | 14/16 |
+| SaveSense combined ranking | 14/16 | 14/16 |
 
 Ask returned **9/10 exact answers with supporting citations**. All nine citations matched the expected item, page and passage. It returned excerpts for the basil question instead of asserting an answer. It abstained on [5/5 unsupported questions](evaluation/negative.json). These small checks do not estimate accuracy on user libraries.
 
 ### Local performance
 
-One Windows 11 x64 run with Python 3.13 and loaded CPU models indexed 16 items in 772 ms. Times cover Python and SQLite work, excluding model startup, OCR, HTTP and rendering. Machine load affects results.
+One Windows 11 x64 run with Python 3.13 and loaded CPU models indexed the 16 development items in 1,974 ms. Times cover Python and SQLite work, excluding model startup, OCR, HTTP and rendering. Machine load affects results.
 
 | Operation | Calls | Median | 95th percentile |
 | --- | ---: | ---: | ---: |
-| Keyword search | 160 | 1.24 ms | 4.48 ms |
-| Combined search, query cache cleared | 160 | 5.58 ms | 9.68 ms |
-| Ask, warm query cache | 100 | 22.10 ms | 47.95 ms |
+| Keyword search | 160 | 3.85 ms | 6.91 ms |
+| Combined search, query cache cleared | 160 | 14.30 ms | 32.46 ms |
+| Ask, warm query cache | 100 | 61.20 ms | 406.65 ms |
 
 ### Manual checks for a disposable library
 
@@ -315,7 +328,7 @@ The search and answer models target English. OCR quality depends on the scan and
 **Proposed next steps**
 
 - Test cloud ownership policies against a disposable Supabase instance.
-- Expand the labeled corpus with exact lookups, ambiguous questions and larger libraries before tuning ranking.
+- Evaluate ambiguous questions and long documents on larger libraries.
 - Evaluate cross-platform OCR and notifications, then assess cloud feature gaps against privacy and hosting costs.
 
 ## License and acknowledgements
