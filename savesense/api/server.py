@@ -71,6 +71,8 @@ ASSETS = {
     "/fonts/spacegrotesk-latin-ext.woff2": ("fonts/spacegrotesk-latin-ext.woff2", "font/woff2"),
     "/fonts/spacegrotesk-latin.woff2": ("fonts/spacegrotesk-latin.woff2", "font/woff2"),
 }
+for module in (ROOT / "static" / "js").glob("*.js"):
+    ASSETS[f"/js/{module.name}"] = (f"js/{module.name}", "text/javascript; charset=utf-8")
 DEFAULT_PORT = 8765
 CAPTURE_ROUTE = "/api/capture/save"
 

@@ -1,3 +1,4 @@
+import { showLanding } from './js/landing.js';
 import { config } from './config.js';
 import { SaveSenseCloud, CloudError } from './supabase-client.js';
 import { icon } from './icons.js';
@@ -5,15 +6,7 @@ import { createWorkspace } from './workspace.js';
 
 const $ = selector => document.querySelector(selector);
 const isHome = new URLSearchParams(location.search).get('view') !== 'library';
-$('#public-landing').hidden = !isHome;
-if (isHome) {
-  document.title = 'SaveSense — Your personal library';
-  for (const card of document.querySelectorAll('.save-stream .scrap')) {
-    const flight = card.cloneNode(true);
-    flight.classList.add('flight');
-    card.before(flight);
-  }
-}
+showLanding(isHome);
 const storageKey = 'savesense-account:' + config.supabaseUrl;
 const cloud = new SaveSenseCloud(config, {
   read: () => JSON.parse(localStorage.getItem(storageKey) || 'null'),
