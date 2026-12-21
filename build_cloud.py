@@ -36,7 +36,7 @@ def build(project_url, publishable_key, website_url, output):
         shutil.copyfile(source / "supabase-client.js", target / "supabase-client.js")
         shutil.copyfile(assets / "styles.css", target / "styles.css")
         shutil.copytree(assets / "fonts", target / "fonts")
-    for name in ("index.html", "website.js", "cloud.css", "icons.js"):
+    for name in ("index.html", "website.js", "workspace.js", "cloud.css", "icons.js"):
         shutil.copyfile(source / name, website / name)
     origin = project_url
     (website / "_headers").write_text(
