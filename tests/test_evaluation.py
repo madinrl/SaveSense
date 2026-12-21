@@ -25,7 +25,7 @@ class ScoringTests(unittest.TestCase):
         self.assertFalse(result["sources"])
 
     def test_regression_gate_rejects_missing_citations_and_small_sets(self):
-        scores = {"semantic@1": [14, 16], "combined@1": [10, 16], "combined@5": [14, 16],
+        scores = {"semantic@1": [14, 16], "combined@1": [14, 16], "combined@5": [14, 16],
                   "grounded_exact": [9, 10], "citations": [9, 9], "abstention": [5, 5]}
         self.assertEqual(regressions(scores), [])
         for key, value in [("citations", [0, 0]), ("citations", [8, 9]), ("combined@1", [8, 16]),

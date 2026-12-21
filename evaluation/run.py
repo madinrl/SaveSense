@@ -14,6 +14,7 @@ import chat
 import semantic
 import server
 from evaluation.fixtures import insert, library
+from evaluation.search import measure, summarize
 
 ROOT = Path(__file__).parent
 
@@ -130,7 +131,7 @@ def evaluate(db, cases, negatives, engine, reader):
 
 def regressions(scores):
     # Fixed minimum counts for this version of the labeled corpus.
-    floors = {"semantic@1": (13, 16), "combined@1": (9, 16), "combined@5": (13, 16),
+    floors = {"semantic@1": (13, 16), "combined@1": (13, 16), "combined@5": (13, 16),
               "grounded_exact": (8, 10), "abstention": (4, 5)}
     failed = [key for key, (minimum, size) in floors.items()
               if scores[key][1] != size or scores[key][0] < minimum]
@@ -149,15 +150,19 @@ def main():
         parser.error("Run python setup_chat.py first. No model metrics were produced.")
     cases, negatives = [json.loads((ROOT / name).read_text(encoding="utf8"))
                         for name in ("cases.json", "negative.json")]
+    engine = semantic.SemanticSearch()
     with library() as db:
-        report = evaluate(db, cases, negatives, semantic.SemanticSearch(), chat.LibraryReader())
+        report = evaluate(db, cases, negatives, engine, chat.LibraryReader())
+    queries, ranks = measure(engine)
+    report["ranking"] = dict(scores=summarize(queries, ranks), ranks=ranks)
     report["environment"] = dict(python=platform.python_version(), platform=platform.platform(),
                                  machine=platform.machine(), processor=platform.processor(),
                                  **{name: sys.modules[name].__version__ for name in
                                     ("onnxruntime", "numpy", "tokenizers")})
     report["sha256"] = {label: hashlib.sha256(path.read_bytes()).hexdigest() for label, path in {
         "MiniLM": semantic.MODEL_ROOT / "model.onnx", "TinyRoBERTa": chat.CHAT_ROOT / "model.onnx",
-        "cases": ROOT / "cases.json", "negative": ROOT / "negative.json"}.items()}
+        "cases": ROOT / "cases.json", "negative": ROOT / "negative.json",
+        "search": ROOT / "search.json"}.items()}
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf8")
     for metric, (hits, total) in report["scores"].items():
@@ -165,6 +170,13 @@ def main():
     print(report["timing"])
     print(args.output)
     failures = regressions(report["scores"])
+    ranking = report["ranking"]["scores"]
+    for group, metrics in ranking.items():
+        print("ranking", group, metrics)
+    for group, size, first, five in [("overall", 104, 80, 89), ("exact", 20, 20, 20)]:
+        metrics = ranking[group]
+        if metrics["queries"] != size or metrics["top1"] < first or metrics["top5"] < five:
+            failures.append("ranking:" + group)
     if args.check and failures:
         parser.exit(1, "Regression checks failed: " + ", ".join(failures) + "\n")
 
