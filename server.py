@@ -5,10 +5,11 @@ import re
 import shutil
 import socket
 import sqlite3
+import ssl
 import sys
 import unicodedata
 import webbrowser
-from contextlib import contextmanager
+from contextlib import contextmanager, ExitStack
 from contextvars import ContextVar
 from datetime import datetime, timedelta, timezone
 from http import HTTPStatus
@@ -542,12 +543,15 @@ class Handler(BaseHTTPRequestHandler):
     def request_library(self):
         accounts = self.server.accounts
         user = accounts.user(self.account_token()) if accounts else None
-        self.account = user
-        token = LIBRARY_ROOT.set(accounts.library(user["id"]) if user else None)
-        try:
-            yield not accounts or bool(user)
-        finally:
-            LIBRARY_ROOT.reset(token)
+        with ExitStack() as stack:
+            if user and not stack.enter_context(accounts.using_library(user["id"])):
+                user = None
+            self.account = user
+            token = LIBRARY_ROOT.set(accounts.library(user["id"]) if user else None)
+            try:
+                yield not accounts or bool(user)
+            finally:
+                LIBRARY_ROOT.reset(token)
 
     def sign_in_page(self):
         return self.send_content(200, (ROOT / "static" / "sign-in.html").read_bytes(), "text/html; charset=utf-8")
@@ -562,26 +566,43 @@ class Handler(BaseHTTPRequestHandler):
             payload = json.loads(self.rfile.read(size))
             if not isinstance(payload, dict):
                 raise ValueError("Invalid sign-in request.")
-            accounts = self.server.accounts
-            if path == "/api/account/logout":
-                cookie = accounts.end_session(self.account_token())
-                return self.send_json(200, {"ok": True}, {"Set-Cookie": cookie})
-            name, password = payload.get("username"), payload.get("password")
             with self.server.auth_slots:
-                user = accounts.register(name, password) if path.endswith("/register") else accounts.login(name, password)
+                status, result, headers = self.update_account(path, payload)
+            return self.send_json(status, result, headers)
+        except (ValueError, UnicodeError) as error:
+            return self.send_json(400, {"error": str(error)})
+        except (OSError, sqlite3.Error):
+            return self.send_json(500, {"error": "SaveSense could not open this account."})
+
+    def update_account(self, path, payload):
+        accounts = self.server.accounts
+        previous = self.account_token()
+        secure = isinstance(self.connection, ssl.SSLSocket)
+        denied = (401, {"error": "Sign-in failed. Check your details or try again later."}, {})
+        ip = self.client_address[0]
+        if path in {"/api/account/password", "/api/account/delete"}:
+            user = accounts.user(previous)
+            if not user or accounts.login(user["name"], payload.get("current_password"), ip) != user:
+                return denied
+            if path.endswith("/password"):
+                accounts.change_password(user, payload.get("new_password"), payload.get("confirmation"))
+            else:
+                accounts.delete_account(user["id"], payload.get("confirmation"),
+                                        before_remove=self.server.close_uploads)
+        elif path != "/api/account/logout":
+            name, password = payload.get("username"), payload.get("password")
+            user = accounts.register(name, password) if path.endswith("/register") else accounts.login(name, password, ip)
             if not user:
-                return self.send_json(401, {"error": "Username or password is incorrect."})
+                return denied
             token = LIBRARY_ROOT.set(accounts.library(user["id"]))
             try:
                 initialize(samples=False)
             finally:
                 LIBRARY_ROOT.reset(token)
-            cookie = accounts.start_session(user["id"], self.account_token())
-            return self.send_json(200, {"username": user["name"]}, {"Set-Cookie": cookie})
-        except (ValueError, UnicodeError) as error:
-            return self.send_json(400, {"error": str(error)})
-        except (OSError, sqlite3.Error):
-            return self.send_json(500, {"error": "SaveSense could not open this account."})
+            cookie = accounts.start_session(user["id"], previous, secure=secure)
+            return 200, {"username": user["name"]}, {"Set-Cookie": cookie}
+        cookie = accounts.end_session(previous, secure=secure)
+        return 200, {"ok": True}, {"Set-Cookie": cookie}
 
     def log_request(self, code="-", size="-"):
         self.log_message('"%s %s %s" %s %s', self.command, urlsplit(self.path).path, self.request_version, code, size)
@@ -709,7 +730,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlsplit(self.path).path
-        if self.server.accounts and path in {"/api/account/register", "/api/account/login", "/api/account/logout"}:
+        if self.server.accounts and path in {"/api/account/register", "/api/account/login", "/api/account/logout",
+                                             "/api/account/password", "/api/account/delete"}:
             return self.account_write(path)
         with self.request_library() as allowed:
             if path == CAPTURE_ROUTE:
@@ -734,7 +756,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_OPTIONS(self):
         headers = self.extension_headers()
+        requested = self.headers.get("Access-Control-Request-Headers", "")
         if (not headers or urlsplit(self.path).path != CAPTURE_ROUTE
+                or any(h.strip().lower() not in {"content-type", "x-savesense-capture"}
+                       for h in requested.split(",") if h.strip())
                 or self.headers.get("Access-Control-Request-Method") != "POST"):
             return self.send_json(403, {"error": "This request is not allowed."})
         self.send_content(204, b"", "application/json", {
@@ -770,7 +795,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def valid_local_write(self):
         host = self.headers.get("Host")
-        return self.is_local_host(host) and self.headers.get("Origin") == f"http://{host}"
+        scheme = "https" if isinstance(self.connection, ssl.SSLSocket) else "http"
+        return self.is_local_host(host) and self.headers.get("Origin") == f"{scheme}://{host}"
 
     def download_backup(self, previous=None):
         if self.headers.get("Sec-Fetch-Site") not in {None, "same-origin", "none"}:
@@ -981,11 +1007,18 @@ class LocalServer(ThreadingHTTPServer):
     def __init__(self, address, handler, accounts=None):
         self.accounts = accounts
         self.restore_uploads = {}
-        self.auth_slots = BoundedSemaphore(2)
+        # Serialize session issuance with credential changes and revocation.
+        self.auth_slots = BoundedSemaphore(1)
         super().__init__(address, handler)
 
     def uploads_for(self, owner):
         return self.restore_uploads.setdefault(owner, RestoreUploads())
+
+    def close_uploads(self, owner):
+        # Windows cannot delete a library with an open restore preview.
+        uploads = self.restore_uploads.pop(owner, None)
+        if uploads:
+            uploads.close()
 
     def server_close(self):
         for uploads in self.restore_uploads.values():
@@ -1048,11 +1081,13 @@ def worker_pass(process, accounts):
         return process(connect)
     worked = False
     for path in accounts.library_paths():
-        token = LIBRARY_ROOT.set(path)
-        try:
-            worked |= process(connect)
-        finally:
-            LIBRARY_ROOT.reset(token)
+        with accounts.using_library(path.name) as available:
+            if available:
+                token = LIBRARY_ROOT.set(path)
+                try:
+                    worked |= process(connect)
+                finally:
+                    LIBRARY_ROOT.reset(token)
     return worked
 
 
