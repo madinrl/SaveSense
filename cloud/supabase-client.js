@@ -6,9 +6,10 @@ export class CloudError extends Error {
 }
 
 export class SaveSenseCloud {
-  constructor(config, storage) {
+  constructor(config, storage, activeOwner = null) {
     this.config = config;
     this.storage = storage;
+    this.activeOwner = activeOwner;
     this.lock = 'savesense-session:' + config.supabaseUrl;
   }
 
@@ -96,8 +97,12 @@ export class SaveSenseCloud {
   }
 
   async authenticated(path, options) {
+    const owner = this.activeOwner?.();
     const session = await this.session();
     if (!session) throw new CloudError('Sign in to SaveSense first.', 401);
+    if (this.activeOwner && (session.user.id !== owner || this.activeOwner() !== owner)) {
+      throw new CloudError('Your account changed. Refresh the library and try again.', 409);
+    }
     return this.request(path, { ...options, token: session.accessToken });
   }
 
