@@ -176,7 +176,7 @@ def words(value):
     return re.findall(r"[^\W_]+", "".join(c for c in normalized if not unicodedata.combining(c)))
 
 
-def search_score(item, tokens, pages):
+def search_score(item, tokens, pages, *, hybrid=False):
     title = words(item["title"])
     body = words(" ".join([*(item[key] for key in ("note", "url", "filename", "kind")), *item["tags"]]))
     title_set, body_set = set(title), set(body)
@@ -218,7 +218,13 @@ def search_score(item, tokens, pages):
         end = min(len(evidence), start + 190)
         excerpt = ("…" if start else "") + evidence[start:end].strip() + ("…" if end < len(evidence) else "")
         match = {"page": page["number"], "text": excerpt}
-    return score + 4 * matches, match
+    lexical = score + 4 * matches
+    if hybrid:
+        # A single incidental word should not outweigh a coherent passage.
+        # Preserve the full keyword bonus for complete matches.
+        coverage = matches / len(sought)
+        lexical *= coverage ** 2
+    return lexical, match
 
 
 def list_items(db, query, semantic=None, collection_id=None):
@@ -262,7 +268,7 @@ def list_items(db, query, semantic=None, collection_id=None):
             passages = json.loads(raw_pages) if raw_pages else []
             if page_text:
                 passages.append({"number": None, "text": page_text})
-            score, match = search_score(item, tokens, passages)
+            score, match = search_score(item, tokens, passages, hybrid=vector is not None)
             similarity, related = 0, None
             if vector is not None and sem_ready and stored_vectors:
                 similarity, related = semantic.best_match(vector, stored_vectors, json.loads(stored_passages))
