@@ -1,0 +1,120 @@
+[
+  {
+    "title": "Design Lab",
+    "body": [
+      "Registration opens at 9 AM.",
+      "The workshop starts at 2:30 PM in Studio B. Bring a notebook."
+    ],
+    "query": "afternoon creative class timetable",
+    "question": "What time does the workshop start?",
+    "answer": "2:30 PM",
+    "page": 2
+  },
+  {
+    "title": "Coastal route",
+    "body": [
+      "The ferry departs from Pier Nine.",
+      "Boarding closes at 6 PM. Bikes travel free."
+    ],
+    "query": "boat journey departure location",
+    "question": "Where does the ferry depart from?",
+    "answer": "Pier Nine",
+    "page": 1
+  },
+  {
+    "title": "Kitchen journal",
+    "body": "Chickpea curry needs coconut milk and ginger. Simmer for twenty minutes.",
+    "query": "ingredients for a spicy vegetarian dinner",
+    "question": "How long should the chickpea curry simmer?",
+    "answer": "twenty minutes"
+  },
+  {
+    "title": "Reading room",
+    "body": "Return borrowed books to the library by Friday.",
+    "query": "when to take novels back",
+    "question": "When should borrowed books be returned to the library?",
+    "answer": "Friday"
+  },
+  {
+    "title": "Garden log",
+    "body": "Water the basil every morning before sunrise.",
+    "query": "watering herbs at dawn",
+    "question": "When should I water the basil?",
+    "answer": "every morning before sunrise"
+  },
+  {
+    "title": "Field guide",
+    "body": {
+      "web": "The trail to the waterfall begins at Cedar Bridge. Wear hiking boots."
+    },
+    "query": "starting point for a forest hike",
+    "question": "Where does the trail to the waterfall begin?",
+    "answer": "Cedar Bridge"
+  },
+  {
+    "title": "Maker space",
+    "body": {
+      "web": "The laser cutter requires safety goggles. Training takes place on Mondays."
+    },
+    "query": "eye protection for cutting equipment",
+    "question": "What does the laser cutter require?",
+    "answer": "safety goggles"
+  },
+  {
+    "title": "Travel receipt",
+    "body": {
+      "image": "The flight to Lisbon leaves from gate C12."
+    },
+    "query": "airport boarding information",
+    "question": "Which gate does the flight to Lisbon leave from?",
+    "answer": "C12",
+    "page": 1
+  },
+  {
+    "title": "Community hall",
+    "body": {
+      "image": "The chess tournament is hosted by Maya Chen."
+    },
+    "query": "board game competition organizer",
+    "question": "Who hosts the chess tournament?",
+    "answer": "Maya Chen",
+    "page": 1
+  },
+  {
+    "title": "Studio notes",
+    "body": "The photography exhibition opens in October.",
+    "query": "gallery show of pictures",
+    "question": "When does the photography exhibition open?",
+    "answer": "October"
+  },
+  {
+    "title": "Emergency fund",
+    "body": "Move ten percent of each paycheck into savings.",
+    "query": "put aside part of my salary"
+  },
+  {
+    "title": "Release checklist",
+    "body": "Run unit tests before deploying the software.",
+    "query": "verify code prior to shipping"
+  },
+  {
+    "title": "City commute",
+    "body": "The subway is closed for repairs on weekends.",
+    "query": "train maintenance on Saturday"
+  },
+  {
+    "title": "Fitness plan",
+    "body": "Alternate sprint intervals with slow jogging.",
+    "query": "running workout at different speeds"
+  },
+  {
+    "title": "Bread recipe",
+    "body": "Mix flour, yeast and salt. Let the dough rise overnight.",
+    "query": "baking a loaf from scratch"
+  },
+  {
+    "title": "Conference travel",
+    "body": "Hotel reservations include complimentary breakfast.",
+    "query": "free morning meals at my accommodation"
+  }
+]
