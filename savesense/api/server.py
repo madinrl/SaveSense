@@ -353,15 +353,16 @@ class BackgroundWorker(Thread):
         record(self.server.logger, "worker/" + self.name, 500, started, error_type)
 
 
-def start_server(beta: bool = False) -> None:
+def start_server(beta: bool = False, *, container: bool = False) -> None:
     accounts = Accounts(DATA / "beta") if beta else None
     if not beta:
         initialize()
     port = 8767 if beta else DEFAULT_PORT
     try:
-        server = LocalServer(("127.0.0.1", port), Handler, accounts)
+        # Docker forwards the host's loopback port to the container interface.
+        server = LocalServer(("0.0.0.0" if container else "127.0.0.1", port), Handler, accounts)
     except OSError as exc:
-        if beta or exc.errno not in {48, 98, 10013, 10048}:
+        if container or beta or exc.errno not in {48, 98, 10013, 10048}:
             raise
         server = LocalServer(("127.0.0.1", 0), Handler)
     with server:
@@ -383,7 +384,7 @@ def start_server(beta: bool = False) -> None:
             print(f"SaveSense is ready at {url}", flush=True)
             print("Keep this window open while using SaveSense.", flush=True)
             server.start_worker("ocr", run_ocr_worker, stop_workers, accounts)
-            if not beta and sys.platform in {"win32", "darwin", "linux"}:
+            if not container and not beta and sys.platform in {"win32", "darwin", "linux"}:
                 server.start_worker(
                     "reminders", run_reminder_alerts, connect, server.server_port, stop_workers
                 )
@@ -460,7 +461,7 @@ def main() -> None:
 
     threading.excepthook = worker_error
     try:
-        start_server(beta="--beta" in sys.argv)
+        start_server(beta="--beta" in sys.argv, container="--container" in sys.argv)
     except (OSError, RuntimeError, sqlite3.Error) as error:
         print(f"SaveSense could not start: {type(error).__name__}", file=sys.stderr)
         sys.exit(1)
