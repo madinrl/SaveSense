@@ -97,6 +97,8 @@ The **cloud beta** lets you save all four item types, edit titles and notes, sea
 
 ### Organize and follow up in the cloud
 
+The cloud beta uses keyword search. The [semantic search design proposal](docs/design/cloud-semantic.md) compares browser ranking with Supabase pgvector.
+
 The cloud library supports collections, tags, favorites, tasks with checklists and approved reminders. Local and cloud libraries stay separate.
 
 - **Capacity per user** is 1,000 saves and 100 attachments, with an 8 MiB limit per file. File records and uploaded objects each have a 100-entry cap. Interrupted uploads can consume storage slots even without a save. Existing records remain accessible if already over a limit. These are app limits, not a guarantee of available Supabase project space.
@@ -139,6 +141,42 @@ Keep the terminal open. Visit the printed address, normally [127.0.0.1:8765](htt
 > The workshop starts at 2:30 PM. Submit by 18 December 2030 at 5 PM.
 
 Search for `Workshop`. Open **Reminders → Suggested**, check the source and choose a future time before approving. After model setup, open the note and choose **Ask about item** → “What time does the workshop start?” Check the cited note for **2:30 PM**.
+
+### Import links into a local library
+
+In the local app or private-library beta, choose **Library → Import links**. Select a browser bookmarks HTML export, Pocket CSV or Raindrop CSV. Unzip first and use UTF-8, up to 4 MiB and 10,000 entries per file. CSV needs a unique `url` column. Titles, notes and comma- or pipe-separated tags are optional. Raindrop excerpts are appended to notes.
+
+1. Choose **Preview import**. Filter the preview by new, duplicate or invalid to inspect skipped rows. Preview writes no items and visits no links.
+2. Confirm the new links or cancel. Only HTTP(S) links without embedded credentials qualify. The first valid copy wins. Matching ignores host case, default ports and fragments, but keeps paths and queries. Existing links stay unchanged.
+3. Check the summary and choose **View imported links** to see all imports. The nearest bookmark folder or Raindrop folder becomes a collection. Matching names merge across branches. Import uses the save date, not the original bookmark date.
+
+If the preview becomes stale, preview again. For a large import, download a backup first. There is no batch undo.
+
+### Run the local app with Docker
+
+Use Docker Engine with Compose v2 and a free port 8765. Run from the repository root. The first build needs internet access for the pinned Python base image.
+
+```sh
+docker compose up --build -d --wait
+docker compose ps
+docker compose logs savesense
+```
+
+Open [SaveSense on localhost](http://127.0.0.1:8765/). The container runs as UID 10001. Its named `library` volume persists SQLite, attachments and logs under `/app/data`, separately from the native app. Use in-app backup and restore to move a library. Volume removal deletes its contents.
+
+```sh
+docker compose down
+docker compose up -d --wait
+```
+
+The default image supports keyword search. It omits optional AI models, OCR and desktop alerts. For OCR, build with the existing pinned Linux dependencies and verified models before going offline.
+
+```sh
+docker compose build --build-arg WITH_OCR=1
+docker compose up -d --wait
+```
+
+Keep the published port on 127.0.0.1 and use a trusted, isolated Docker network. The single-user app has no login. The container listens on all interfaces **inside** its network so port forwarding works. Never pass `--container` to a native launch, use host networking or publish this service publicly. [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/)
 
 ### Optional first-run models
 
