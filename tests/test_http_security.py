@@ -63,6 +63,21 @@ class HttpSecurity(unittest.TestCase):
             self.assertIn(flag, cookie)
         return cookie.split(";")[0]
 
+    def test_import_confirm_requires_current_preview_and_same_user(self):
+        a, b = self.session("alex"), self.session("casey")
+        payload = {"format": "pocket", "text": "url\nhttps://private.example"}
+        self.request("POST", "import/preview", 401, "", payload)
+        self.request("POST", "import/preview", 403, a, payload, Origin="https://other.example")
+        preview = self.request("POST", "import/preview", 200, a, payload)
+        payload.update(preview=preview["preview"])
+        self.request("POST", "import/confirm", 409, a, payload)
+        payload.update(confirm=True)
+        self.request("POST", "import/confirm", 409, b, payload)
+        self.request("POST", "import/confirm", 409, a, dict(payload, text="url\nhttps://changed.example"))
+        self.assertEqual(self.request("POST", "import/confirm", 200, a, payload)["imported"], 1)
+        self.request("POST", "import/confirm", 409, a, payload)
+        self.assertEqual(self.request("POST", "import/preview", 200, b, payload)["counts"]["new"], 1)
+
     def log_rows(self, minimum):
         deadline = monotonic() + 3
         handler = self.http.logger.handlers[0]

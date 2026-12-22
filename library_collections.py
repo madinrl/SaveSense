@@ -11,7 +11,7 @@ from savesense.core.types import Payload
 ITEM_ID = re.compile(r"[a-f0-9]{32}")
 
 
-def name_parts(value):
+def name_parts(value: object) -> tuple[str, str]:
     if not isinstance(value, str):
         raise ValueError("Enter a collection name.")
     name = " ".join(value.split())

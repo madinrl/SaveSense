@@ -320,6 +320,23 @@ kbd { padding: 0 6px 2px; border-radius: var(--radius-5); border: 1px solid var(
 .collection-select select { min-width: 0; max-width: min(46vw, 240px); padding: 5px 2px; color: inherit; background: transparent; border: 0; font: inherit; font-size: 13px; font-weight: 650; text-overflow: ellipsis; cursor: pointer; }
 .collection-select select:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .collection-toolbar .button, .item-collection-tools .button { min-height: 38px; padding: 5px 10px; }
+.import-counts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; margin-block: 1rem; }
+.import-counts button {
+  padding: .75rem .25rem; background: var(--surface-raised); border: 1px solid var(--line);
+  color: var(--muted); font-size: .8rem; border-radius: var(--radius-control);
+}
+.import-counts strong { display: block; font-size: 1.35rem; }
+.import-counts [aria-pressed="true"] { box-shadow: inset 0 0 0 2px currentColor; }
+#import-review [data-status="new"] { color: var(--task); background: var(--task-bg); }
+#import-review [data-status="invalid"] { color: var(--pdf); background: var(--pdf-bg); }
+.import-results { max-height: min(34vh, 22rem); overflow: auto; border-radius: var(--radius-control); }
+.import-results article { padding: .75rem; overflow-wrap: anywhere; background: var(--surface-raised); }
+.import-results article + article { border-top: 1px solid var(--line); }
+.import-results strong { display: block; font-size: .95rem; }
+.import-results p, .import-results details { margin: .25rem 0 0; font-size: .8rem; }
+.import-results details { white-space: pre-wrap; }
+.import-paging { display: flex; justify-content: space-between; gap: .5rem; margin-top: .6rem; font-size: .8rem; }
+.import-paging button:disabled, #import-review button:disabled { cursor: default; opacity: .6; }
 .collection-toolbar svg, .item-collection-tools svg { width: 15px; height: 15px; }
 .item-collection-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; }
 .collection-choices { min-width: 0; max-height: 238px; overflow: auto; margin: 0 0 12px; padding: 7px; border: 1px solid var(--line); border-radius: var(--radius-10); background: var(--surface); }

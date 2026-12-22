@@ -17,6 +17,7 @@ from library_workflows import clean_tags, clean_task
 from savesense.ai.questions import ask_library, compare_collections
 from savesense.core.clock import now
 from savesense.core.fields import field
+from savesense.core.imports import import_links
 from savesense.core.items import (
     approve_reminder,
     create_item,
@@ -60,6 +61,9 @@ def mutate(self: Handler) -> None:
 
 def apply_mutation(self: Handler, db: sqlite3.Connection, path: str, payload: Payload) -> tuple[int, Payload]:
     if self.command == "POST":
+        if path in {"/api/import/preview", "/api/import/confirm"}:
+            owner = self.account["id"] if self.account else "local"
+            return import_links(db, payload, owner, commit=path.endswith("/confirm"))
         if path == "/api/backup/discard":
             self.restore_uploads().discard(field(payload, "ticket", 32, True))
             return 200, {"ok": True}

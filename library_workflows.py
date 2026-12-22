@@ -9,7 +9,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 from savesense.core.types import Payload
 
-SOURCES = {"manual", "chrome", "share", "sample"}
+SOURCES = {"manual", "chrome", "share", "sample", "import"}
 
 
 def clean_tags(values: object) -> list[str]:
@@ -50,7 +50,7 @@ def unpack_item(item: sqlite3.Row) -> Payload:
     return result
 
 
-def canonical_url(url):
+def canonical_url(url: str) -> str | None:
     parts = urlsplit(url)
     if not parts.hostname:
         return None
