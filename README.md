@@ -2,14 +2,17 @@
 
 SaveSense helps students and researchers turn saved links, notes, screenshots and PDFs into cited answers and reminders, all on their own computer.
 
-[![Python tests](https://github.com/madhur12031203/SaveSense/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/madhur12031203/SaveSense/actions/workflows/tests.yml)
-[![AI evaluation](https://github.com/madhur12031203/SaveSense/actions/workflows/evaluation.yml/badge.svg?branch=main)](https://github.com/madhur12031203/SaveSense/actions/workflows/evaluation.yml)
+[![Python tests on hardening](https://github.com/madhur12031203/SaveSense/actions/workflows/tests.yml/badge.svg?branch=hardening)](https://github.com/madhur12031203/SaveSense/actions/workflows/tests.yml?query=branch%3Ahardening)
+[![AI evaluation on hardening](https://github.com/madhur12031203/SaveSense/actions/workflows/evaluation.yml/badge.svg?branch=hardening)](https://github.com/madhur12031203/SaveSense/actions/workflows/evaluation.yml?query=branch%3Ahardening)
+[![Supabase database on hardening](https://github.com/madhur12031203/SaveSense/actions/workflows/supabase.yml/badge.svg?branch=hardening)](https://github.com/madhur12031203/SaveSense/actions/workflows/supabase.yml?query=branch%3Ahardening)
+
+Checks above track `hardening`. [Verification report](docs/hardening-report.md) · [Changes](CHANGELOG.md) · [Contribute](CONTRIBUTING.md) · [Report a security issue](SECURITY.md)
 
 Python 3.10+ · [Measured results](#testing-and-evaluation) · [License](#license-and-acknowledgements) · Live demo and video pending
 
 ## Screenshots
 
-The local library brings links, screenshots, PDFs and notes together. These screenshots use fictional workshop materials.
+The local library brings links, screenshots, PDFs and notes together. These [five examples](docs/images/README.md) use fictional workshop materials. The toolbar now also includes **Import links**.
 
 ![SaveSense library with four saved items, filters and an upcoming portfolio deadline](docs/images/library.png)
 
@@ -27,7 +30,7 @@ A workshop time might be on page two of a scanned PDF, while its registration de
 
 The **local app** has the full workflow. The [cloud beta](#where-your-data-lives) covers capture, storage, text search, organization, tasks and approved reminders.
 
-- **Capture** — Save a page and its readable text from Chrome, write a note or upload a screenshot or PDF.
+- **Capture** — [Import bookmarks or CSV](#import-links-into-a-local-library), save a page and its readable text from Chrome, write a note or upload a screenshot or PDF.
 - **Find** — Search by words or meaning, including text read from images, and filter by collection, tag, date, source or action status.
 - **Ask** — Ask one item, a collection or the whole library, or compare two collections with separate citations.
 - **Follow-through** — Turn a save into a checklist or review a suggested deadline before scheduling a reminder.
@@ -93,7 +96,7 @@ flowchart TD
 | Private-library beta | `data/beta/accounts.sqlite3` stores usernames, salted password hashes and session records. Each account has a database under `data/beta/libraries/`. | Sign-in and library requests go to the same PC over loopback. No Supabase sync. |
 | Cloud beta | Supabase Auth holds accounts. Postgres holds saves, captured text, collections, tags, favorites, tasks and reminders. The private `savesense-files` bucket holds attachments. The browser and extension store separate sessions locally. | Sign-in details, saves, uploads, organization and action data, and search queries go to the configured Supabase project. |
 
-The **cloud beta** lets you save all four item types, edit titles and notes, search saved text and filenames, and download private files. Existing local libraries stay in SQLite. OCR, semantic search, Ask, automatic deadline detection, Windows notifications and ZIP restore remain local features.
+The **cloud beta** lets you save all four item types, edit titles and notes, search saved text and filenames, and download private files. Existing local libraries stay in SQLite. OCR, semantic search, Ask, automatic deadline detection, desktop notifications, bulk link imports and ZIP restore remain local features.
 
 ### Organize and follow up in the cloud
 
@@ -108,7 +111,7 @@ The cloud library supports collections, tags, favorites, tasks with checklists a
 - Choose **New collection**. Open a save to check multiple collections, set **Favorite** and add comma-separated tags. Search tags by text or combine the tag and collection filters with Favorites. **Manage collection** renames or removes a group without deleting saves.
 - On a saved item choose **Create task** to add one task with an editable checklist. **Tasks** lets you complete, reopen or edit work and return to its source.
 - Choose **Draft reminder**, review the source, edit the title and local due time, then **Approve reminder**. Create multiple reminders per item. **Reminders** supports editing, completion, reopening, one-hour snoozes and ICS downloads. Times are stored as UTC instants.
-- Due alerts appear in the open, visible library. Other devices' changes may take up to five minutes to appear or you can refresh. There is no background push, email sender or paid scheduler.
+- Due alerts appear in the open, visible library. While the library is visible it checks for due reminders at intervals of up to five minutes. Refresh to reload other changes. There is no background push, email sender or paid scheduler.
 
 ## Quick start
 
@@ -117,7 +120,7 @@ The cloud library supports collections, tags, favorites, tasks with checklists a
 Use Python 3.10+ and a modern browser. The basic server needs no extra packages or API keys. From PowerShell, clone the repository if needed.
 
 ```powershell
-git clone https://github.com/madhur12031203/SaveSense.git
+git clone --branch hardening https://github.com/madhur12031203/SaveSense.git
 cd SaveSense
 python --version
 ```
@@ -235,7 +238,7 @@ python server.py --beta
 
 Create an account at [127.0.0.1:8767](http://127.0.0.1:8767/) and sign in. Each account starts empty. To copy an existing library, export its ZIP from port `8765` and restore it while signed in to the beta.
 
-Reload the local extension, right-click its icon and enable **Save to private beta library**. Sign in on the beta website in the same Chrome profile. Disable the option to return to the original library. Beta reminders appear in the app only.
+Reload the local extension, right-click its icon and enable **Save to private beta library**. Sign in on the beta website in the same Chrome profile. Disable the option to return to the original library. Beta accounts support in-app reminders and calendar export. Native desktop alerts are disabled in this mode.
 
 ### Deploy the separate Supabase cloud beta
 
@@ -261,7 +264,7 @@ python3 build_cloud.py --project-url "$SAVESENSE_SUPABASE_URL" --publishable-key
 
 **Save, edit and search**
 
-- Choose **Save item** for a link, note, screenshot (PNG, JPEG, WebP) or PDF. Files are limited to 8 MB. Search titles, notes, URLs, filenames, tags, captured text or OCR text. PDF matches show page numbers.
+- Choose **Save item** for a link, note, screenshot (PNG, JPEG, WebP) or PDF. Files are limited to 8 MiB. Search titles, notes, URLs, filenames, tags, captured text or OCR text. PDF matches show page numbers.
 - **Edit item** changes the title, note or link URL. A URL change clears the previous page snapshot. Replacing a file queues new OCR. Collections and reminders stay linked.
 - Keep the server running for background OCR of new and existing files. Both engines read screenshots and the first 25 PDF pages, including scans. Clear text works best. Open an item for status, page text or retry.
 - **Import inbox** lists pending, failed and incomplete imports. Review duplicate groups by opening the originals. Matching uses normalized URLs or byte-identical files.
@@ -284,12 +287,12 @@ python3 build_cloud.py --project-url "$SAVESENSE_SUPABASE_URL" --publishable-key
 **Back up and restore**
 
 1. Choose **Backup → Download backup**. The ZIP includes saves, original files, captured and recognized text, collections, favorites, tags, capture sources, task checklists and reminders. Keep it private.
-2. In **Backup**, select a SaveSense ZIP up to 1 GB and choose **Preview backup**. Check counts before confirming **replacement**. Older formats 1 and 2 are accepted.
+2. In **Backup**, select a SaveSense ZIP up to 1 GiB and choose **Preview backup**. Check counts before confirming **replacement**. Older formats 1 and 2 are accepted.
 3. SaveSense writes a safety copy in the library's `backups/` folder (`data/backups/` for the original library) and offers it for download. The semantic index rebuilds when enabled.
 
 **Mobile sharing**
 
-On a compatible browser, install the local web app from a secure origin reachable on the phone. Share a link, text or one supported file up to 8 MB to open a draft for review. The PC's loopback address is unreachable from a phone. This repository provides neither a phone-accessible HTTPS deployment nor a native iOS share extension.
+On a compatible browser, install the local web app from a secure origin reachable on the phone. Share a link, text or one supported file up to 8 MiB to open a draft for review. The PC's loopback address is unreachable from a phone. This repository provides neither a phone-accessible HTTPS deployment nor a native iOS share extension.
 
 ## Project structure
 
@@ -329,6 +332,8 @@ SaveSense/
 ├── cloud/                     Static site, Supabase client and cloud extension
 ├── build_cloud.py             Package website and extension with public config
 ├── supabase/migrations/       Postgres schema, search index and access policies
+├── supabase/tests/            Database isolation, workspace and quota checks
+├── Dockerfile                 Non-root local image used by docker-compose.yml
 ├── docs/images/               Screenshots and capture checklist
 ├── tests/                     Offline Python regression tests
 ├── evaluation/                Labeled cases, model runner and baseline report
@@ -402,13 +407,13 @@ Ask scored 9/10 (59.6–98.2%) on grounded exact answers, 9/9 (70.1–100.0%) on
 
 ### Local performance
 
-One Windows 11 x64 run with Python 3.13 and loaded CPU models indexed the 16 development saves in 198 ms. This excludes model startup, OCR and rendering. Timings vary with hardware and load.
+The Phase 8 Windows 11 run with Python 3.13.14 and loaded CPU models indexed the 16 development saves in 239.148 ms. This excludes model startup, OCR and rendering. Timings vary with hardware and load.
 
 | Operation | Calls | Median | 95th percentile |
 | --- | ---: | ---: | ---: |
-| Keyword search | 160 | 0.70 ms | 1.35 ms |
-| Combined search, query cache cleared | 160 | 3.17 ms | 4.97 ms |
-| Ask, warm query cache | 100 | 18.32 ms | 42.15 ms |
+| Keyword search | 160 | 1.375 ms | 2.053 ms |
+| Combined search, query cache cleared | 160 | 5.319 ms | 6.634 ms |
+| Ask, warm query cache | 100 | 42.878 ms | 117.834 ms |
 
 ### Manual checks for a disposable library
 
@@ -449,7 +454,7 @@ The search and answer models target English. OCR quality depends on the scan and
 
 ## License and acknowledgements
 
-No project `LICENSE` file is present. The third-party licenses below cover their respective assets.
+MIT is the planned project license. No project `LICENSE` file is present yet. The third-party licenses below cover their respective assets.
 
 - Bundled fonts — [Space Grotesk](static/fonts/OFL-SpaceGrotesk.txt) and [Unbounded](static/fonts/OFL-Unbounded.txt), SIL Open Font License 1.1.
 - Semantic search — [Sentence Transformers all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2), Apache 2.0.
@@ -457,6 +462,6 @@ No project `LICENSE` file is present. The third-party licenses below cover their
 
 ### TODO
 
-- Choose a project license and provide verified demo and video URLs.
+- Add the MIT license after confirming the copyright holder and year. Provide verified demo and video URLs.
 - Confirm a private security reporting channel.
-- Verify the core app and model setup on macOS and Linux.
+- Verify native macOS operation and fresh model installation on macOS and Linux.
