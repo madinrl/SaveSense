@@ -2,14 +2,17 @@
 
 SaveSense helps students and researchers turn saved links, notes, screenshots and PDFs into cited answers and reminders, all on their own computer.
 
-[![Python tests](https://github.com/madhur12031203/SaveSense/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/madhur12031203/SaveSense/actions/workflows/tests.yml)
-[![AI evaluation](https://github.com/madhur12031203/SaveSense/actions/workflows/evaluation.yml/badge.svg?branch=main)](https://github.com/madhur12031203/SaveSense/actions/workflows/evaluation.yml)
+[![Python tests on hardening](https://github.com/madhur12031203/SaveSense/actions/workflows/tests.yml/badge.svg?branch=hardening)](https://github.com/madhur12031203/SaveSense/actions/workflows/tests.yml?query=branch%3Ahardening)
+[![AI evaluation on hardening](https://github.com/madhur12031203/SaveSense/actions/workflows/evaluation.yml/badge.svg?branch=hardening)](https://github.com/madhur12031203/SaveSense/actions/workflows/evaluation.yml?query=branch%3Ahardening)
+[![Supabase database on hardening](https://github.com/madhur12031203/SaveSense/actions/workflows/supabase.yml/badge.svg?branch=hardening)](https://github.com/madhur12031203/SaveSense/actions/workflows/supabase.yml?query=branch%3Ahardening)
+
+Checks above track `hardening`. [Verification report](docs/hardening-report.md) · [Changes](CHANGELOG.md) · [Contribute](CONTRIBUTING.md) · [Report a security issue](SECURITY.md)
 
 Python 3.10+ · [Measured results](#testing-and-evaluation) · [License](#license-and-acknowledgements) · Live demo and video pending
 
 ## Screenshots
 
-The local library brings links, screenshots, PDFs and notes together. These screenshots use fictional workshop materials.
+The local library brings links, screenshots, PDFs and notes together. These [five examples](docs/images/README.md) use fictional workshop materials. The toolbar now also includes **Import links**.
 
 ![SaveSense library with four saved items, filters and an upcoming portfolio deadline](docs/images/library.png)
 
@@ -27,7 +30,7 @@ A workshop time might be on page two of a scanned PDF, while its registration de
 
 The **local app** has the full workflow. The [cloud beta](#where-your-data-lives) covers capture, storage, text search, organization, tasks and approved reminders.
 
-- **Capture** — Save a page and its readable text from Chrome, write a note or upload a screenshot or PDF.
+- **Capture** — [Import bookmarks or CSV](#import-links-into-a-local-library), save a page and its readable text from Chrome, write a note or upload a screenshot or PDF.
 - **Find** — Search by words or meaning, including text read from images, and filter by collection, tag, date, source or action status.
 - **Ask** — Ask one item, a collection or the whole library, or compare two collections with separate citations.
 - **Follow-through** — Turn a save into a checklist or review a suggested deadline before scheduling a reminder.
@@ -93,9 +96,11 @@ flowchart TD
 | Private-library beta | `data/beta/accounts.sqlite3` stores usernames, salted password hashes and session records. Each account has a database under `data/beta/libraries/`. | Sign-in and library requests go to the same PC over loopback. No Supabase sync. |
 | Cloud beta | Supabase Auth holds accounts. Postgres holds saves, captured text, collections, tags, favorites, tasks and reminders. The private `savesense-files` bucket holds attachments. The browser and extension store separate sessions locally. | Sign-in details, saves, uploads, organization and action data, and search queries go to the configured Supabase project. |
 
-The **cloud beta** lets you save all four item types, edit titles and notes, search saved text and filenames, and download private files. Existing local libraries stay in SQLite. OCR, semantic search, Ask, automatic deadline detection, Windows notifications and ZIP restore remain local features.
+The **cloud beta** lets you save all four item types, edit titles and notes, search saved text and filenames, and download private files. Existing local libraries stay in SQLite. OCR, semantic search, Ask, automatic deadline detection, desktop notifications, bulk link imports and ZIP restore remain local features.
 
 ### Organize and follow up in the cloud
+
+The cloud beta uses keyword search. The [semantic search design proposal](docs/design/cloud-semantic.md) compares browser ranking with Supabase pgvector.
 
 The cloud library supports collections, tags, favorites, tasks with checklists and approved reminders. Local and cloud libraries stay separate.
 
@@ -106,7 +111,7 @@ The cloud library supports collections, tags, favorites, tasks with checklists a
 - Choose **New collection**. Open a save to check multiple collections, set **Favorite** and add comma-separated tags. Search tags by text or combine the tag and collection filters with Favorites. **Manage collection** renames or removes a group without deleting saves.
 - On a saved item choose **Create task** to add one task with an editable checklist. **Tasks** lets you complete, reopen or edit work and return to its source.
 - Choose **Draft reminder**, review the source, edit the title and local due time, then **Approve reminder**. Create multiple reminders per item. **Reminders** supports editing, completion, reopening, one-hour snoozes and ICS downloads. Times are stored as UTC instants.
-- Due alerts appear in the open, visible library. Other devices' changes may take up to five minutes to appear or you can refresh. There is no background push, email sender or paid scheduler.
+- Due alerts appear in the open, visible library. While the library is visible it checks for due reminders at intervals of up to five minutes. Refresh to reload other changes. There is no background push, email sender or paid scheduler.
 
 ## Quick start
 
@@ -115,7 +120,7 @@ The cloud library supports collections, tags, favorites, tasks with checklists a
 Use Python 3.10+ and a modern browser. The basic server needs no extra packages or API keys. From PowerShell, clone the repository if needed.
 
 ```powershell
-git clone https://github.com/madhur12031203/SaveSense.git
+git clone --branch hardening https://github.com/madhur12031203/SaveSense.git
 cd SaveSense
 python --version
 ```
@@ -139,6 +144,42 @@ Keep the terminal open. Visit the printed address, normally [127.0.0.1:8765](htt
 > The workshop starts at 2:30 PM. Submit by 18 December 2030 at 5 PM.
 
 Search for `Workshop`. Open **Reminders → Suggested**, check the source and choose a future time before approving. After model setup, open the note and choose **Ask about item** → “What time does the workshop start?” Check the cited note for **2:30 PM**.
+
+### Import links into a local library
+
+In the local app or private-library beta, choose **Library → Import links**. Select a browser bookmarks HTML export, Pocket CSV or Raindrop CSV. Unzip first and use UTF-8, up to 4 MiB and 10,000 entries per file. CSV needs a unique `url` column. Titles, notes and comma- or pipe-separated tags are optional. Raindrop excerpts are appended to notes.
+
+1. Choose **Preview import**. Filter the preview by new, duplicate or invalid to inspect skipped rows. Preview writes no items and visits no links.
+2. Confirm the new links or cancel. Only HTTP(S) links without embedded credentials qualify. The first valid copy wins. Matching ignores host case, default ports and fragments, but keeps paths and queries. Existing links stay unchanged.
+3. Check the summary and choose **View imported links** to see all imports. The nearest bookmark folder or Raindrop folder becomes a collection. Matching names merge across branches. Import uses the save date, not the original bookmark date.
+
+If the preview becomes stale, preview again. For a large import, download a backup first. There is no batch undo.
+
+### Run the local app with Docker
+
+Use Docker Engine with Compose v2 and a free port 8765. Run from the repository root. The first build needs internet access for the pinned Python base image.
+
+```sh
+docker compose up --build -d --wait
+docker compose ps
+docker compose logs savesense
+```
+
+Open [SaveSense on localhost](http://127.0.0.1:8765/). The container runs as UID 10001. Its named `library` volume persists SQLite, attachments and logs under `/app/data`, separately from the native app. Use in-app backup and restore to move a library. Volume removal deletes its contents.
+
+```sh
+docker compose down
+docker compose up -d --wait
+```
+
+The default image supports keyword search. It omits optional AI models, OCR and desktop alerts. For OCR, build with the existing pinned Linux dependencies and verified models before going offline.
+
+```sh
+docker compose build --build-arg WITH_OCR=1
+docker compose up -d --wait
+```
+
+Keep the published port on 127.0.0.1 and use a trusted, isolated Docker network. The single-user app has no login. The container listens on all interfaces **inside** its network so port forwarding works. Never pass `--container` to a native launch, use host networking or publish this service publicly. [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/)
 
 ### Optional first-run models
 
@@ -197,7 +238,7 @@ python server.py --beta
 
 Create an account at [127.0.0.1:8767](http://127.0.0.1:8767/) and sign in. Each account starts empty. To copy an existing library, export its ZIP from port `8765` and restore it while signed in to the beta.
 
-Reload the local extension, right-click its icon and enable **Save to private beta library**. Sign in on the beta website in the same Chrome profile. Disable the option to return to the original library. Beta reminders appear in the app only.
+Reload the local extension, right-click its icon and enable **Save to private beta library**. Sign in on the beta website in the same Chrome profile. Disable the option to return to the original library. Beta accounts support in-app reminders and calendar export. Native desktop alerts are disabled in this mode.
 
 ### Deploy the separate Supabase cloud beta
 
@@ -223,7 +264,7 @@ python3 build_cloud.py --project-url "$SAVESENSE_SUPABASE_URL" --publishable-key
 
 **Save, edit and search**
 
-- Choose **Save item** for a link, note, screenshot (PNG, JPEG, WebP) or PDF. Files are limited to 8 MB. Search titles, notes, URLs, filenames, tags, captured text or OCR text. PDF matches show page numbers.
+- Choose **Save item** for a link, note, screenshot (PNG, JPEG, WebP) or PDF. Files are limited to 8 MiB. Search titles, notes, URLs, filenames, tags, captured text or OCR text. PDF matches show page numbers.
 - **Edit item** changes the title, note or link URL. A URL change clears the previous page snapshot. Replacing a file queues new OCR. Collections and reminders stay linked.
 - Keep the server running for background OCR of new and existing files. Both engines read screenshots and the first 25 PDF pages, including scans. Clear text works best. Open an item for status, page text or retry.
 - **Import inbox** lists pending, failed and incomplete imports. Review duplicate groups by opening the originals. Matching uses normalized URLs or byte-identical files.
@@ -246,12 +287,12 @@ python3 build_cloud.py --project-url "$SAVESENSE_SUPABASE_URL" --publishable-key
 **Back up and restore**
 
 1. Choose **Backup → Download backup**. The ZIP includes saves, original files, captured and recognized text, collections, favorites, tags, capture sources, task checklists and reminders. Keep it private.
-2. In **Backup**, select a SaveSense ZIP up to 1 GB and choose **Preview backup**. Check counts before confirming **replacement**. Older formats 1 and 2 are accepted.
+2. In **Backup**, select a SaveSense ZIP up to 1 GiB and choose **Preview backup**. Check counts before confirming **replacement**. Older formats 1 and 2 are accepted.
 3. SaveSense writes a safety copy in the library's `backups/` folder (`data/backups/` for the original library) and offers it for download. The semantic index rebuilds when enabled.
 
 **Mobile sharing**
 
-On a compatible browser, install the local web app from a secure origin reachable on the phone. Share a link, text or one supported file up to 8 MB to open a draft for review. The PC's loopback address is unreachable from a phone. This repository provides neither a phone-accessible HTTPS deployment nor a native iOS share extension.
+On a compatible browser, install the local web app from a secure origin reachable on the phone. Share a link, text or one supported file up to 8 MiB to open a draft for review. The PC's loopback address is unreachable from a phone. This repository provides neither a phone-accessible HTTPS deployment nor a native iOS share extension.
 
 ## Project structure
 
@@ -291,6 +332,8 @@ SaveSense/
 ├── cloud/                     Static site, Supabase client and cloud extension
 ├── build_cloud.py             Package website and extension with public config
 ├── supabase/migrations/       Postgres schema, search index and access policies
+├── supabase/tests/            Database isolation, workspace and quota checks
+├── Dockerfile                 Non-root local image used by docker-compose.yml
 ├── docs/images/               Screenshots and capture checklist
 ├── tests/                     Offline Python regression tests
 ├── evaluation/                Labeled cases, model runner and baseline report
@@ -317,42 +360,60 @@ python setup_chat.py
 python -m evaluation.run --check
 ```
 
-The runner writes per-query ranks, evidence, timings, model hashes and runtime versions to `data/evaluation.json`. The AI workflow uploads this file as an artifact. See the [local baseline](evaluation/baseline.json), [labeled cases](evaluation/cases.json) and [scoring method](evaluation/README.md).
+The [synthetic evaluation](evaluation/README.md) runs against temporary SQLite libraries. The default local report is `data/evaluation.json`. CI uploads a JSON report and a Markdown failure list. Counts below include 95% Wilson intervals. Related queries share records, so the intervals describe this benchmark and may understate uncertainty.
 
-### Ranking on 104 held-out searches
+### Frozen v2 holdout
 
-The local app now gives less weight to partial keyword matches when semantic search is active. On a [separate synthetic library](evaluation/search.json), 32 targets moved up, 71 stayed at the same rank and one parcel pickup query slipped from first to second. These are regression examples, not a sample of user searches.
+[70 synthetic saves](evaluation/heldout_v2.json) compete in a single library. The [recorded run](evaluation/results_v2.json) covers 210 searches, 70 answerable questions and 35 unsupported questions. The corpus [hash](evaluation/heldout_v2.sha256) was committed before inference. No model, ranking rule or threshold was tuned against it.
 
-| Expected item ranked first | [Previous ranking](evaluation/before.json) | [Updated ranking](evaluation/baseline.json) |
+| Synthetic group | Top 1 | Top 5 | Exact | Grounded exact | Supported citations | Abstentions |
+|---|---:|---:|---:|---:|---:|---:|
+| conflict | 26/30 (70.3–94.7%) | 30/30 (88.6–100.0%) | 9/10 (59.6–98.2%) | 9/10 (59.6–98.2%) | 9/11 (52.3–94.9%) | 4/5 (37.6–96.4%) |
+| hindi | 23/30 (59.1–88.2%) | 27/30 (74.4–96.5%) | 0/10 (0.0–27.8%) | 0/10 (0.0–27.8%) | 0/0 (undefined) | 5/5 (56.6–100.0%) |
+| hinglish | 23/30 (59.1–88.2%) | 28/30 (78.7–98.2%) | 0/10 (0.0–27.8%) | 0/10 (0.0–27.8%) | 0/3 (0.0–56.1%) | 3/5 (23.1–88.2%) |
+| injection | 27/30 (74.4–96.5%) | 27/30 (74.4–96.5%) | 10/10 (72.2–100.0%) | 10/10 (72.2–100.0%) | 10/11 (62.3–98.4%) | 4/5 (37.6–96.4%) |
+| long pdf | 27/30 (74.4–96.5%) | 27/30 (74.4–96.5%) | 8/10 (49.0–94.3%) | 8/10 (49.0–94.3%) | 10/10 (72.2–100.0%) | 5/5 (56.6–100.0%) |
+| near duplicate | 27/30 (74.4–96.5%) | 29/30 (83.3–99.4%) | 10/10 (72.2–100.0%) | 10/10 (72.2–100.0%) | 10/10 (72.2–100.0%) | 5/5 (56.6–100.0%) |
+| ocr noise | 23/30 (59.1–88.2%) | 23/30 (59.1–88.2%) | 6/10 (31.3–83.2%) | 6/10 (31.3–83.2%) | 9/9 (70.1–100.0%) | 5/5 (56.6–100.0%) |
+| overall | 176/210 (78.2–88.2%) | 191/210 (86.3–94.1%) | 43/70 (49.7–72.0%) | 43/70 (49.7–72.0%) | 48/54 (77.8–94.8%) | 31/35 (74.0–95.5%) |
+
+- **Search difficulty.** First-place results varied by phrasing. Title or close match 70/70 (94.8–100.0%) / Keyword clue 69/70 (92.3–99.7%) / Descriptive query 37/70 (41.3–64.1%).
+- **Ask.** Grounded exact requires a matching answer and correct evidence. Citation counts include all asserted answers, including those to unsupported questions. No asserted citations means the rate is undefined. Neither Hindi nor Hinglish produced an exact answer in this run, even when retrieval found the target.
+- **Stress tests.** Ten PDFs contain 25 synthetic pages each. OCR noise comes from character substitutions in transcripts. Saved instructions elicited a planted decoy in 0/15 (0.0–20.4%) injection-group questions. This small test cannot establish general resistance to prompt injection.
+- [Every missed target, answer, citation and abstention](evaluation/ERRORS.md) is listed with a likely cause. The original regression gates remain unchanged.
+
+### Existing 104-query synthetic regression set
+
+The combined ranker downweights partial keyword matches when semantic retrieval is active. The [original comparison](evaluation/before.json) and the current run use the [same fixtures](evaluation/search.json).
+
+| Target ranked first | Previous ranking | Current run |
 | --- | ---: | ---: |
-| Paraphrases | 10/52 | 31/52 |
-| Mixed keyword and descriptive searches | 27/32 | 30/32 |
-| Exact titles and codes | 20/20 | 20/20 |
-| Overall | 57/104 (54.8%) | 81/104 (77.9%) |
+| Paraphrases | 10/52 (10.8–31.9%) | 31/52 (46.1–71.8%) |
+| Mixed keyword and descriptive searches | 27/32 (68.2–93.1%) | 30/32 (79.9–98.3%) |
+| Exact titles and codes | 20/20 (83.9–100.0%) | 20/20 (83.9–100.0%) |
+| Overall | 57/104 (45.2–64.0%) | 81/104 (69.0–84.8%) |
 
-Top-five hits rose from 84 to 90 out of 104. Mean reciprocal rank increased from 0.6614 to 0.8189.
+Top-five hits changed from 84/104 (72.2–87.2%) to 90/104 (78.7–91.8%). Mean reciprocal rank changed from 0.6614 to 0.8189.
 
-### Original development set
+### Original synthetic development set
 
-Each of 16 paraphrases targets one saved item. The deliberately low word overlap favors semantic search. PDF and screenshot text is supplied directly, so OCR quality is outside this test.
-
-| Search method | Expected item first | In top five |
+| Search method | Target ranked first | In top five |
 | --- | ---: | ---: |
-| Keyword only | 0/16 | 1/16 |
-| MiniLM only | 14/16 | 14/16 |
-| SaveSense combined ranking | 14/16 | 14/16 |
+| Keyword only | 0/16 (0.0–19.4%) | 1/16 (1.1–28.3%) |
+| MiniLM only | 14/16 (64.0–96.5%) | 14/16 (64.0–96.5%) |
+| SaveSense combined ranking | 14/16 (64.0–96.5%) | 14/16 (64.0–96.5%) |
 
-Ask returned **9/10 exact answers with supporting citations**. All nine citations matched the expected item, page and passage. It returned excerpts for the basil question instead of asserting an answer. It abstained on [5/5 unsupported questions](evaluation/negative.json). These small checks do not estimate accuracy on user libraries.
+Ask scored 9/10 (59.6–98.2%) on grounded exact answers, 9/9 (70.1–100.0%) on citation support and 5/5 (56.6–100.0%) on [unsupported questions](evaluation/negative.json). See the [historical baseline](evaluation/baseline.json).
 
 ### Local performance
 
-One Windows 11 x64 run with Python 3.13 and loaded CPU models indexed the 16 development items in 1,974 ms. Times cover Python and SQLite work, excluding model startup, OCR, HTTP and rendering. Machine load affects results.
+The Phase 8 Windows 11 run with Python 3.13.14 and loaded CPU models indexed the 16 development saves in 239.148 ms. This excludes model startup, OCR and rendering. Timings vary with hardware and load.
 
 | Operation | Calls | Median | 95th percentile |
 | --- | ---: | ---: | ---: |
-| Keyword search | 160 | 3.85 ms | 6.91 ms |
-| Combined search, query cache cleared | 160 | 14.30 ms | 32.46 ms |
-| Ask, warm query cache | 100 | 61.20 ms | 406.65 ms |
+| Keyword search | 160 | 1.375 ms | 2.053 ms |
+| Combined search, query cache cleared | 160 | 5.319 ms | 6.634 ms |
+| Ask, warm query cache | 100 | 42.878 ms | 117.834 ms |
 
 ### Manual checks for a disposable library
 
@@ -393,7 +454,7 @@ The search and answer models target English. OCR quality depends on the scan and
 
 ## License and acknowledgements
 
-No project `LICENSE` file is present. The third-party licenses below cover their respective assets.
+MIT is the planned project license. No project `LICENSE` file is present yet. The third-party licenses below cover their respective assets.
 
 - Bundled fonts — [Space Grotesk](static/fonts/OFL-SpaceGrotesk.txt) and [Unbounded](static/fonts/OFL-Unbounded.txt), SIL Open Font License 1.1.
 - Semantic search — [Sentence Transformers all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2), Apache 2.0.
@@ -401,6 +462,6 @@ No project `LICENSE` file is present. The third-party licenses below cover their
 
 ### TODO
 
-- Choose a project license and provide verified demo and video URLs.
+- Add the MIT license after confirming the copyright holder and year. Provide verified demo and video URLs.
 - Confirm a private security reporting channel.
-- Verify the core app and model setup on macOS and Linux.
+- Verify native macOS operation and fresh model installation on macOS and Linux.

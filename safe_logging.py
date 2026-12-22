@@ -15,6 +15,7 @@ ROUTES = re.compile(
     r"/api/(?:health|diagnostics|import-review|tasks|suggestions|capture/save|chat(?:/compare)?"
     r"|account/(?:session|login|logout|password|delete|register)"
     r"|backup(?:/preview|/discard|/restore|/previous/:id)?"
+    r"|import/(?:preview|confirm)"
     r"|collections(?:/suggest|/:id(?:/rename)?)?"
     r"|items(?:/:id(?:/(?:collections|file|ocr|page-text|tags|task|favorite|edit|suggestions/:id/dismiss))?)?"
     r"|reminders(?:/:id/(?:calendar|snooze|reopen|complete))?)"

@@ -7,6 +7,7 @@ import { refreshReminders, refreshSuggestions, showApproval } from './reminders.
 import { showSave, showItem, showCollectionForm, showChromeSetup, openSharedDraft } from './dialogs.js';
 import { rememberPreference, setLayout } from './settings.js';
 import { showBackupManager } from './backup.js';
+import { showImport } from './imports.js';
 
 if ('ResizeObserver' in window) new ResizeObserver(positionNavIndicator).observe($('.sidebar nav'));
 else window.addEventListener('resize', positionNavIndicator);
@@ -142,6 +143,7 @@ document.addEventListener('keydown', event => {
 
 $('#chrome-setup').addEventListener('click', showChromeSetup);
 $('#backup-library').addEventListener('click', showBackupManager);
+$('#import-links').addEventListener('click', showImport);
 $('#new-collection').addEventListener('click', () => showCollectionForm());
 $('#ask-collection').addEventListener('click', () => {
   if (!selectedCollection()) return;

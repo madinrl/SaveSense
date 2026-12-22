@@ -3,6 +3,28 @@ on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
+  container:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      COMPOSE_PROJECT_NAME: savesense-ci-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Verify loopback publication, non-root runtime and volume persistence
+        run: |
+          docker compose up -d --build --wait
+          test "$(docker compose port savesense 8765)" = "127.0.0.1:8765"
+          test "$(docker compose exec -T savesense id -u)" = 10001
+          base=http://127.0.0.1:8765
+          curl -fsS -H "Origin: $base" -H 'Content-Type: application/json' \
+            -d '{"kind":"note","title":"Container test","note":"Check persistence"}' \
+            "$base/api/items" > "$RUNNER_TEMP/saved.json"
+          docker compose up -d --force-recreate --wait
+          curl -fsS "$base/api/items" | jq -e --slurpfile saved "$RUNNER_TEMP/saved.json" \
+            'any(.items[]; .id == $saved[0].id and .title == "Container test")'
+      - name: Remove disposable CI volume
+        if: always()
+        run: docker compose down --volumes
   real-ocr:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
