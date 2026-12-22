@@ -317,42 +317,60 @@ python setup_chat.py
 python -m evaluation.run --check
 ```
 
-The runner writes per-query ranks, evidence, timings, model hashes and runtime versions to `data/evaluation.json`. The AI workflow uploads this file as an artifact. See the [local baseline](evaluation/baseline.json), [labeled cases](evaluation/cases.json) and [scoring method](evaluation/README.md).
+The [synthetic evaluation](evaluation/README.md) runs against temporary SQLite libraries. The default local report is `data/evaluation.json`. CI uploads a JSON report and a Markdown failure list. Counts below include 95% Wilson intervals. Related queries share records, so the intervals describe this benchmark and may understate uncertainty.
 
-### Ranking on 104 held-out searches
+### Frozen v2 holdout
 
-The local app now gives less weight to partial keyword matches when semantic search is active. On a [separate synthetic library](evaluation/search.json), 32 targets moved up, 71 stayed at the same rank and one parcel pickup query slipped from first to second. These are regression examples, not a sample of user searches.
+[70 synthetic saves](evaluation/heldout_v2.json) compete in a single library. The [recorded run](evaluation/results_v2.json) covers 210 searches, 70 answerable questions and 35 unsupported questions. The corpus [hash](evaluation/heldout_v2.sha256) was committed before inference. No model, ranking rule or threshold was tuned against it.
 
-| Expected item ranked first | [Previous ranking](evaluation/before.json) | [Updated ranking](evaluation/baseline.json) |
+| Synthetic group | Top 1 | Top 5 | Exact | Grounded exact | Supported citations | Abstentions |
+|---|---:|---:|---:|---:|---:|---:|
+| conflict | 26/30 (70.3–94.7%) | 30/30 (88.6–100.0%) | 9/10 (59.6–98.2%) | 9/10 (59.6–98.2%) | 9/11 (52.3–94.9%) | 4/5 (37.6–96.4%) |
+| hindi | 23/30 (59.1–88.2%) | 27/30 (74.4–96.5%) | 0/10 (0.0–27.8%) | 0/10 (0.0–27.8%) | 0/0 (undefined) | 5/5 (56.6–100.0%) |
+| hinglish | 23/30 (59.1–88.2%) | 28/30 (78.7–98.2%) | 0/10 (0.0–27.8%) | 0/10 (0.0–27.8%) | 0/3 (0.0–56.1%) | 3/5 (23.1–88.2%) |
+| injection | 27/30 (74.4–96.5%) | 27/30 (74.4–96.5%) | 10/10 (72.2–100.0%) | 10/10 (72.2–100.0%) | 10/11 (62.3–98.4%) | 4/5 (37.6–96.4%) |
+| long pdf | 27/30 (74.4–96.5%) | 27/30 (74.4–96.5%) | 8/10 (49.0–94.3%) | 8/10 (49.0–94.3%) | 10/10 (72.2–100.0%) | 5/5 (56.6–100.0%) |
+| near duplicate | 27/30 (74.4–96.5%) | 29/30 (83.3–99.4%) | 10/10 (72.2–100.0%) | 10/10 (72.2–100.0%) | 10/10 (72.2–100.0%) | 5/5 (56.6–100.0%) |
+| ocr noise | 23/30 (59.1–88.2%) | 23/30 (59.1–88.2%) | 6/10 (31.3–83.2%) | 6/10 (31.3–83.2%) | 9/9 (70.1–100.0%) | 5/5 (56.6–100.0%) |
+| overall | 176/210 (78.2–88.2%) | 191/210 (86.3–94.1%) | 43/70 (49.7–72.0%) | 43/70 (49.7–72.0%) | 48/54 (77.8–94.8%) | 31/35 (74.0–95.5%) |
+
+- **Search difficulty.** First-place results varied by phrasing. Title or close match 70/70 (94.8–100.0%) / Keyword clue 69/70 (92.3–99.7%) / Descriptive query 37/70 (41.3–64.1%).
+- **Ask.** Grounded exact requires a matching answer and correct evidence. Citation counts include all asserted answers, including those to unsupported questions. No asserted citations means the rate is undefined. Neither Hindi nor Hinglish produced an exact answer in this run, even when retrieval found the target.
+- **Stress tests.** Ten PDFs contain 25 synthetic pages each. OCR noise comes from character substitutions in transcripts. Saved instructions elicited a planted decoy in 0/15 (0.0–20.4%) injection-group questions. This small test cannot establish general resistance to prompt injection.
+- [Every missed target, answer, citation and abstention](evaluation/ERRORS.md) is listed with a likely cause. The original regression gates remain unchanged.
+
+### Existing 104-query synthetic regression set
+
+The combined ranker downweights partial keyword matches when semantic retrieval is active. The [original comparison](evaluation/before.json) and the current run use the [same fixtures](evaluation/search.json).
+
+| Target ranked first | Previous ranking | Current run |
 | --- | ---: | ---: |
-| Paraphrases | 10/52 | 31/52 |
-| Mixed keyword and descriptive searches | 27/32 | 30/32 |
-| Exact titles and codes | 20/20 | 20/20 |
-| Overall | 57/104 (54.8%) | 81/104 (77.9%) |
+| Paraphrases | 10/52 (10.8–31.9%) | 31/52 (46.1–71.8%) |
+| Mixed keyword and descriptive searches | 27/32 (68.2–93.1%) | 30/32 (79.9–98.3%) |
+| Exact titles and codes | 20/20 (83.9–100.0%) | 20/20 (83.9–100.0%) |
+| Overall | 57/104 (45.2–64.0%) | 81/104 (69.0–84.8%) |
 
-Top-five hits rose from 84 to 90 out of 104. Mean reciprocal rank increased from 0.6614 to 0.8189.
+Top-five hits changed from 84/104 (72.2–87.2%) to 90/104 (78.7–91.8%). Mean reciprocal rank changed from 0.6614 to 0.8189.
 
-### Original development set
+### Original synthetic development set
 
-Each of 16 paraphrases targets one saved item. The deliberately low word overlap favors semantic search. PDF and screenshot text is supplied directly, so OCR quality is outside this test.
-
-| Search method | Expected item first | In top five |
+| Search method | Target ranked first | In top five |
 | --- | ---: | ---: |
-| Keyword only | 0/16 | 1/16 |
-| MiniLM only | 14/16 | 14/16 |
-| SaveSense combined ranking | 14/16 | 14/16 |
+| Keyword only | 0/16 (0.0–19.4%) | 1/16 (1.1–28.3%) |
+| MiniLM only | 14/16 (64.0–96.5%) | 14/16 (64.0–96.5%) |
+| SaveSense combined ranking | 14/16 (64.0–96.5%) | 14/16 (64.0–96.5%) |
 
-Ask returned **9/10 exact answers with supporting citations**. All nine citations matched the expected item, page and passage. It returned excerpts for the basil question instead of asserting an answer. It abstained on [5/5 unsupported questions](evaluation/negative.json). These small checks do not estimate accuracy on user libraries.
+Ask scored 9/10 (59.6–98.2%) on grounded exact answers, 9/9 (70.1–100.0%) on citation support and 5/5 (56.6–100.0%) on [unsupported questions](evaluation/negative.json). See the [historical baseline](evaluation/baseline.json).
 
 ### Local performance
 
-One Windows 11 x64 run with Python 3.13 and loaded CPU models indexed the 16 development items in 1,974 ms. Times cover Python and SQLite work, excluding model startup, OCR, HTTP and rendering. Machine load affects results.
+One Windows 11 x64 run with Python 3.13 and loaded CPU models indexed the 16 development saves in 198 ms. This excludes model startup, OCR and rendering. Timings vary with hardware and load.
 
 | Operation | Calls | Median | 95th percentile |
 | --- | ---: | ---: | ---: |
-| Keyword search | 160 | 3.85 ms | 6.91 ms |
-| Combined search, query cache cleared | 160 | 14.30 ms | 32.46 ms |
-| Ask, warm query cache | 100 | 61.20 ms | 406.65 ms |
+| Keyword search | 160 | 0.70 ms | 1.35 ms |
+| Combined search, query cache cleared | 160 | 3.17 ms | 4.97 ms |
+| Ask, warm query cache | 100 | 18.32 ms | 42.15 ms |
 
 ### Manual checks for a disposable library
 
