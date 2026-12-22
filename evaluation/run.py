@@ -14,6 +14,8 @@ import chat
 import semantic
 import server
 from evaluation.fixtures import insert, library
+from evaluation.holdout import estimate, load_frozen
+from evaluation.holdout import evaluate as evaluate_holdout
 from evaluation.search import measure, summarize
 
 ROOT = Path(__file__).parent
@@ -146,15 +148,18 @@ def main():
     parser.add_argument("--check", action="store_true", help="Fail below the regression floors")
     parser.add_argument("--output", type=Path, default=Path("data/evaluation.json"))
     args = parser.parse_args()
+    load_frozen()
     if not (semantic.configured() and chat.chat_configured()):
         parser.error("Run python setup_chat.py first. No model metrics were produced.")
     cases, negatives = [json.loads((ROOT / name).read_text(encoding="utf8"))
                         for name in ("cases.json", "negative.json")]
     engine = semantic.SemanticSearch()
+    reader = chat.LibraryReader()
     with library() as db:
-        report = evaluate(db, cases, negatives, engine, chat.LibraryReader())
+        report = evaluate(db, cases, negatives, engine, reader)
     queries, ranks = measure(engine)
     report["ranking"] = dict(scores=summarize(queries, ranks), ranks=ranks)
+    report["heldout"] = evaluate_holdout(engine, reader)
     report["environment"] = dict(python=platform.python_version(), platform=platform.platform(),
                                  machine=platform.machine(), processor=platform.processor(),
                                  **{name: sys.modules[name].__version__ for name in
@@ -166,13 +171,17 @@ def main():
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf8")
     for metric, (hits, total) in report["scores"].items():
-        print(f"{metric}: {hits}/{total}")
+        print(f"{metric}: {estimate(hits, total)}")
+    print("Synthetic v2 holdout, counts and 95% Wilson intervals")
+    for category, scores in report["heldout"]["scores"].items():
+        print(category, " ".join(f"{name}={estimate(*pair)}" for name, pair in scores.items()))
     print(report["timing"])
     print(args.output)
     failures = regressions(report["scores"])
     ranking = report["ranking"]["scores"]
     for group, metrics in ranking.items():
-        print("ranking", group, metrics)
+        print("ranking", group, "top1", estimate(metrics["top1"], metrics["queries"]),
+              "top5", estimate(metrics["top5"], metrics["queries"]), "MRR", metrics["mrr"])
     for group, size, first, five in [("overall", 104, 80, 89), ("exact", 20, 20, 20)]:
         metrics = ranking[group]
         if metrics["queries"] != size or metrics["top1"] < first or metrics["top5"] < five:
