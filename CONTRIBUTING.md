@@ -31,4 +31,4 @@ Choose an unused output directory. The dummy build packages local files without 
 1. Keep commits focused. Pin new dependencies and explain why the standard library or existing code is insufficient.
 2. Run `git diff --check` and inspect `git diff --cached`. Exclude secrets, model files, real saves, generated bundles and backups.
 3. Describe the user-visible change, checks run, skipped platforms and any migration or rollback steps. Include sanitized screenshots for UI changes.
-4. Update the [unreleased changes](CHANGELOG.md) and relevant usage instructions. The project license is pending. See [README](README.md#license-and-acknowledgements).
+4. Update the [unreleased changes](CHANGELOG.md) and relevant usage instructions. The project uses the MIT license. See [README](README.md#license-and-acknowledgements).

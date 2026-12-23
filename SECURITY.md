@@ -1,6 +1,6 @@
 # Reporting a security issue
 
-If GitHub shows **Security → Report a vulnerability**, use that private form on the [SaveSense repository](https://github.com/madhur12031203/SaveSense/security). Otherwise, open a public issue asking the maintainer for a private contact method. Keep technical details private until a channel is agreed. No dedicated security email or response deadline is confirmed.
+If GitHub shows **Security → Report a vulnerability**, use that private form on the [SaveSense repository](https://github.com/madinrl/SaveSense/security). Otherwise, open a public issue asking the maintainer for a private contact method. Keep technical details private until a channel is agreed. No dedicated security email or response deadline is confirmed.
 
 In the private report, include the commit, operating system, browser, library mode, expected behavior and impact. Provide minimal steps with fictional saves and test accounts. A request ID, route label and error class are usually enough to identify a failed request.
 
