@@ -2,6 +2,8 @@
 
 ## Unreleased · cloud beta preparation
 
+- Sign in once on the website for one-click Chrome saves. Cloud extension 1.6 retires the separate login and clears the old extension session on upgrade.
+
 - Added email verification feedback, resend, password recovery and a first-save guide.
 - Added website privacy and terms pages, Vercel packaging and a Chrome Web Store archive.
 - Updated repository links and added the MIT license.
