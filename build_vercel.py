@@ -5,7 +5,7 @@ import shutil
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from build_cloud import build
+from build_cloud import build, website_headers
 
 
 def package(project: str, key: str, site: str, output: Path) -> None:
@@ -15,11 +15,17 @@ def package(project: str, key: str, site: str, output: Path) -> None:
         root = Path(temp)
         build(project, key, site, root)
         website = root / "website"
-        headers = dict(line.strip().split(": ", 1)
-                       for line in (website / "_headers").read_text(encoding="utf8").splitlines()[1:])
+        headers = website_headers(project.rstrip("/"))
         headers["Cache-Control"] = "no-cache"
         headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
-        routes = [{"src": "/(.*)", "headers": headers, "continue": True}, {"handle": "filesystem"}]
+        policy = "Content-Security-Policy"
+        frame = {**headers, policy: headers[policy] + "; frame-ancestors chrome-extension:; script-src 'none'"}
+        headers[policy] += "; frame-ancestors 'none'"
+        routes = [
+            {"src": "/extension-frame/$", "headers": frame, "continue": True},
+            {"src": "/(?!extension-frame/$).*", "headers": headers, "continue": True},
+            {"handle": "filesystem"},
+        ]
         shutil.copytree(website, output / "static", ignore=shutil.ignore_patterns("_headers"))
         (output / "config.json").write_text(json.dumps({"version": 3, "routes": routes}), encoding="utf8")
 

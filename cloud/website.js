@@ -7,13 +7,13 @@ import { createWorkspace } from './workspace.js';
 
 const $ = selector => document.querySelector(selector);
 let callback = emailCallback();
-const isHome = new URLSearchParams(location.search).get('view') !== 'library';
+const params = new URLSearchParams(location.search);
+const isHome = params.get('view') !== 'library';
+let fromExtension = !isHome && params.get('from') === 'extension';
 showLanding(isHome);
-const storageKey = 'savesense-account:' + config.supabaseUrl;
-const cloud = new SaveSenseCloud(config, {
-  read: () => JSON.parse(localStorage.getItem(storageKey) || 'null'),
-  write: session => session ? localStorage.setItem(storageKey, JSON.stringify(session)) : localStorage.removeItem(storageKey),
-}, () => session?.user.id);
+const storage = SaveSenseCloud.websiteStorage(config);
+const storageKey = storage.key;
+const cloud = new SaveSenseCloud(config, storage, () => session?.user.id);
 
 const form = $('#item-form');
 const dialog = $('#editor');
@@ -61,6 +61,11 @@ function renderAccount(account) {
   $('#identity').textContent = session?.user.email || '';
   toggleGuide(Boolean(session && !localStorage.getItem(storageKey + ':guide:' + session.user.id)));
   if (session) {
+    if (fromExtension) {
+      fromExtension = false;
+      history.replaceState(null, '', '?view=library');
+      message('You’re signed in. Return to your page and click SaveSense to save it.');
+    }
     query = '';
     setFilter('');
     refresh();
@@ -275,6 +280,7 @@ async function saveItem() {
 }
 
 const finishEmail = bindAccess(cloud, renderAccount);
+if (fromExtension) $('#auth-copy').textContent = 'Sign in here to use the Chrome button. Then return to your page and click SaveSense again.';
 
 function toggleGuide(visible) {
   $('#welcome').hidden = !visible;
