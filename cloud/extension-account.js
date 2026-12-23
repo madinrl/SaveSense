@@ -4,7 +4,8 @@ import { config } from './config.js';
 const form = document.querySelector('#account');
 const errorBox = document.querySelector('#error');
 const signOut = document.querySelector('#sign-out');
-document.querySelector('#website').href = config.websiteUrl;
+document.querySelector('#website').href = config.websiteUrl + '?view=library';
+document.querySelector('#privacy').href = config.websiteUrl + 'privacy.html';
 
 function render(session) {
   form.hidden = Boolean(session);

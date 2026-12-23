@@ -12,7 +12,9 @@
     <div class="brand brand--sign-in"><span class="brand-mark" aria-hidden="true"></span><span>Save<span>Sense</span></span></div>
     <h1 id="heading">Sign in</h1>
     <p id="account-status" role="status">Use the same account as your SaveSense website.</p>
-    <form id="account">
+    <p>Clicking SaveSense sends the page title, URL and readable text to your cloud library.
+      <a id="privacy" target="_blank" rel="noopener">Privacy policy</a></p>
+    <form id="account" method="post">
       <label class="form-field">Email <input name="email" type="email" required autocomplete="username"></label>
       <label class="form-field">Password <input name="password" type="password" required autocomplete="current-password"></label>
       <button class="button primary" type="submit">Sign in</button>

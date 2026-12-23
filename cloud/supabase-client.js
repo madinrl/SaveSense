@@ -64,6 +64,29 @@ export class SaveSenseCloud {
     });
   }
 
+  async sendEmail(email, recovery) {
+    const query = new URLSearchParams({ redirect_to: this.config.websiteUrl });
+    const endpoint = recovery ? 'recover' : 'resend';
+    await this.request('/auth/v1/' + endpoint + '?' + query, {
+      method: 'POST', json: recovery ? { email } : { email, type: 'signup' },
+    });
+  }
+
+  async verifiedUser(token) {
+    const user = await (await this.request('/auth/v1/user', { token })).json();
+    if (!user.email_confirmed_at || !user.email) throw new CloudError('Email not verified.', 400);
+    return user;
+  }
+
+  async resetPassword(token, password) {
+    const user = await (await this.request('/auth/v1/user', {
+      method: 'PUT', token, json: { password },
+    })).json();
+    await navigator.locks.request(this.lock, async () => {
+      if ((await this.storage.read())?.user.id === user.id) await this.storage.write(null);
+    });
+  }
+
   async signOut() {
     return navigator.locks.request(this.lock, async () => {
       const session = await this.storage.read();

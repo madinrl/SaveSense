@@ -53,6 +53,6 @@ chrome.runtime.onInstalled.addListener(async () => {
 });
 
 chrome.contextMenus.onClicked.addListener(info => {
-  const url = info.menuItemId === 'open-library' ? config.websiteUrl : chrome.runtime.getURL('account.html');
+  const url = info.menuItemId === 'open-library' ? config.websiteUrl + '?view=library' : chrome.runtime.getURL('account.html');
   chrome.tabs.create({ url });
 });

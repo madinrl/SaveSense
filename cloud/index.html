@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#171429">
   <title>SaveSense — Private library</title>
   <link rel="stylesheet" href="styles.css?v=bookmark">
-  <link rel="stylesheet" href="cloud.css?v=landing-3">
+  <link rel="stylesheet" href="cloud.css?v=beta-9">
   <script type="module" src="website.js"></script>
 </head>
 <body>
@@ -168,18 +168,25 @@
     <details><summary>How do I find something I saved?</summary><p>Open your library and press / to focus search. Enter a word you remember, then choose a file type to narrow the results.</p></details>
   </section>
   <footer class="home-end"><h2>Keep something good.</h2><a class="home-primary" href="?view=library">Open my library <span aria-hidden="true">&#8594;</span></a></footer>
+  <nav class="policy-links" aria-label="Policies"><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a></nav>
 </main>
     <main hidden id="auth" class="sign-in-card" aria-labelledby="auth-title" tabindex="-1">
       <a class="brand brand--sign-in" href="/"><svg class="brand-mark" aria-hidden="true" viewBox="0 0 64 64"><use href="#savesense-mark"/></svg><span>SaveSense</span></a>
       <h1 id="auth-title">Sign in</h1>
-      <p>Access your private library of saved pages, notes, and files.</p>
-      <form id="credentials">
+      <p id="auth-copy">Access your private library of saved pages, notes, and files.</p>
+      <form id="credentials" method="post">
         <label class="form-field">Email<input type="email" name="email" required autocomplete="username"></label>
         <label class="form-field">Password<input type="password" name="password" required autocomplete="current-password"></label>
+        <label class="form-field" hidden>Repeat password<input name="repeat" type="password" autocomplete="new-password" disabled></label>
         <p class="form-error" id="auth-message" role="status"></p>
         <button id="auth-submit" class="button primary" type="submit">Sign in</button>
       </form>
-      <button id="auth-switch" class="text-button" type="button">Create an account</button>
+      <div class="access-links">
+        <button id="auth-switch" class="text-button" type="button">Create an account</button>
+        <button id="forgot" class="text-button" type="button">Forgot password?</button>
+        <button id="resend" class="text-button" type="button">Resend verification</button>
+      </div>
+      <nav class="policy-links" aria-label="Beta policies"><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a></nav>
     </main>
   <div id="library" hidden>
     <aside class="sidebar">
@@ -201,11 +208,22 @@
             <input type="search" name="query" maxlength="200" aria-label="Search your library" placeholder="Search your saves">
             <kbd>/</kbd>
           </form>
+          <button class="button secondary" id="guide" type="button">Guide</button>
           <button class="button secondary" id="sign-out" type="button">Sign out</button>
           <button class="button primary" type="button" data-save><span data-icon="plus"></span>Save item</button>
         </div>
       </header>
       <div class="page">
+        <section id="welcome" hidden aria-labelledby="welcome-title">
+          <div><strong id="welcome-title">Your first save</strong>
+            <p>Save a link, note, screenshot or PDF. Find it with search, then open it to add a task or reminder.</p>
+            <p>Using Chrome? Sign in to the cloud extension separately, then click its icon on a page.</p>
+          </div>
+          <div class="access-links">
+            <button class="button primary" id="first-save" type="button">Save something</button>
+            <button class="text-button" id="skip-guide" type="button">Dismiss</button>
+          </div>
+        </section>
         <header class="library-sky">
           <div class="sky-title">
             <p id="library-scope-label" class="label"></p>

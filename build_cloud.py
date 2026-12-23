@@ -35,7 +35,8 @@ def build(project_url: str, publishable_key: str, website_url: str, output: Path
         shutil.copyfile(source / "supabase-client.js", target / "supabase-client.js")
         shutil.copyfile(assets / "styles.css", target / "styles.css")
         shutil.copytree(assets / "fonts", target / "fonts")
-    for name in ("index.html", "website.js", "workspace.js", "cloud.css", "icons.js"):
+    for name in ("index.html", "website.js", "workspace.js", "access.js", "cloud.css", "icons.js",
+                 "privacy.html", "terms.html"):
         shutil.copyfile(source / name, website / name)
     shutil.copytree(assets / "js", website / "js")
     origin = project_url
@@ -54,6 +55,8 @@ def build(project_url: str, publishable_key: str, website_url: str, output: Path
     shutil.copytree(original / "icons", extension / "icons")
     manifest = json.loads((original / "manifest.json").read_text(encoding="utf-8"))
     manifest["name"] = "Save to SaveSense Cloud"
+    manifest["version"] = "1.5.0"
+    manifest["homepage_url"] = config["websiteUrl"]
     manifest["description"] = "Save the current page to your private SaveSense cloud library in one click."
     manifest["background"] = {"service_worker": "extension-worker.js", "type": "module"}
     manifest["host_permissions"] = [origin + "/*"]
@@ -62,6 +65,7 @@ def build(project_url: str, publishable_key: str, website_url: str, output: Path
     }
     manifest["action"]["default_title"] = "Save to SaveSense Cloud"
     (extension / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    shutil.make_archive(str(output / "savesense-cloud"), "zip", extension)
 
 
 if __name__ == "__main__":
