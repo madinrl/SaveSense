@@ -54,7 +54,8 @@ jobs:
         with:
           python-version: "3.13"
       - run: python -m pip install -r requirements-dev.txt
-      - run: python -m ruff check savesense server.py build_cloud.py tests/test_cloud_build.py tests/test_entrypoints.py
+      - run: python -m ruff check savesense server.py build_cloud.py build_vercel.py tests/test_cloud_build.py tests/test_entrypoints.py
+      - run: node --experimental-default-type=module --test tests/cloud-access.mjs
       - run: python -m mypy
   regression:
     strategy:
