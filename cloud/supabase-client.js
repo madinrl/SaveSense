@@ -6,6 +6,15 @@ export class CloudError extends Error {
 }
 
 export class SaveSenseCloud {
+  static websiteStorage(config) {
+    const key = 'savesense-account:' + config.supabaseUrl;
+    return {
+      key,
+      read: () => JSON.parse(localStorage.getItem(key) || 'null'),
+      write: session => session ? localStorage.setItem(key, JSON.stringify(session)) : localStorage.removeItem(key),
+    };
+  }
+
   constructor(config, storage, activeOwner = null) {
     this.config = config;
     this.storage = storage;
@@ -61,6 +70,29 @@ export class SaveSenseCloud {
       });
       const auth = await response.json();
       return auth.access_token ? this.remember(auth) : null;
+    });
+  }
+
+  async sendEmail(email, recovery) {
+    const query = new URLSearchParams({ redirect_to: this.config.websiteUrl });
+    const endpoint = recovery ? 'recover' : 'resend';
+    await this.request('/auth/v1/' + endpoint + '?' + query, {
+      method: 'POST', json: recovery ? { email } : { email, type: 'signup' },
+    });
+  }
+
+  async verifiedUser(token) {
+    const user = await (await this.request('/auth/v1/user', { token })).json();
+    if (!user.email_confirmed_at || !user.email) throw new CloudError('Email not verified.', 400);
+    return user;
+  }
+
+  async resetPassword(token, password) {
+    const user = await (await this.request('/auth/v1/user', {
+      method: 'PUT', token, json: { password },
+    })).json();
+    await navigator.locks.request(this.lock, async () => {
+      if ((await this.storage.read())?.user.id === user.id) await this.storage.write(null);
     });
   }
 

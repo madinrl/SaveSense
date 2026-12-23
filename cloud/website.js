@@ -1,3 +1,4 @@
+import { bindAccess, emailCallback } from './access.js';
 import { showLanding } from './js/landing.js';
 import { config } from './config.js';
 import { SaveSenseCloud, CloudError } from './supabase-client.js';
@@ -5,14 +6,15 @@ import { icon } from './icons.js';
 import { createWorkspace } from './workspace.js';
 
 const $ = selector => document.querySelector(selector);
-const isHome = new URLSearchParams(location.search).get('view') !== 'library';
+let callback = emailCallback();
+const params = new URLSearchParams(location.search);
+const isHome = params.get('view') !== 'library';
+let fromExtension = !isHome && params.get('from') === 'extension';
 showLanding(isHome);
-const storageKey = 'savesense-account:' + config.supabaseUrl;
-const cloud = new SaveSenseCloud(config, {
-  read: () => JSON.parse(localStorage.getItem(storageKey) || 'null'),
-  write: session => session ? localStorage.setItem(storageKey, JSON.stringify(session)) : localStorage.removeItem(storageKey),
-}, () => session?.user.id);
-const credentials = $('#credentials');
+const storage = SaveSenseCloud.websiteStorage(config);
+const storageKey = storage.key;
+const cloud = new SaveSenseCloud(config, storage, () => session?.user.id);
+
 const form = $('#item-form');
 const dialog = $('#editor');
 const search = $('#search');
@@ -23,7 +25,7 @@ const allowedImages = ['image/png', 'image/jpeg', 'image/webp'];
 const pageSize = 48;
 let session;
 let editing;
-let registering = false;
+
 let offset = 0;
 let query = '';
 let kindFilter = '';
@@ -40,6 +42,7 @@ function message(text) {
 }
 
 function renderAccount(account) {
+  if (account) callback = null;
   session = account;
   listing++;
   if (dialog.open) dialog.close();
@@ -56,7 +59,13 @@ function renderAccount(account) {
   document.body.classList.toggle('sign-in-page', !session);
   $('#saves').replaceChildren();
   $('#identity').textContent = session?.user.email || '';
+  toggleGuide(Boolean(session && !localStorage.getItem(storageKey + ':guide:' + session.user.id)));
   if (session) {
+    if (fromExtension) {
+      fromExtension = false;
+      history.replaceState(null, '', '?view=library');
+      message('You’re signed in. Return to your page and click SaveSense to save it.');
+    }
     query = '';
     setFilter('');
     refresh();
@@ -270,30 +279,20 @@ async function saveItem() {
   }
 }
 
-credentials.addEventListener('submit', async event => {
-  event.preventDefault();
-  const { email, password } = Object.fromEntries(new FormData(credentials));
-  $('#auth-submit').disabled = $('#auth-switch').disabled = true;
-  $('#auth-message').textContent = '';
-  try {
-    const account = registering ? await cloud.signUp(email, password) : await cloud.signIn(email, password);
-    credentials.reset();
-    if (account) renderAccount(account);
-    else $('#auth-message').textContent = 'Check your email to confirm your account, then sign in.';
-  } catch (error) {
-    $('#auth-message').textContent = error.message;
-  } finally {
-    $('#auth-submit').disabled = $('#auth-switch').disabled = false;
-  }
-});
+const finishEmail = bindAccess(cloud, renderAccount);
+if (fromExtension) $('#auth-copy').textContent = 'Sign in here to use the Chrome button. Then return to your page and click SaveSense again.';
 
-$('#auth-switch').addEventListener('click', () => {
-  registering = !registering;
-  $('#auth-message').textContent = '';
-  $('#auth-title').textContent = $('#auth-submit').textContent = registering ? 'Create an account' : 'Sign in';
-  $('#auth-switch').textContent = registering ? 'Back to sign in' : 'Create an account';
-  credentials.elements.password.autocomplete = registering ? 'new-password' : 'current-password';
-});
+function toggleGuide(visible) {
+  $('#welcome').hidden = !visible;
+  $('#guide').setAttribute('aria-expanded', String(visible));
+  if (session && !visible) localStorage.setItem(storageKey + ':guide:' + session.user.id, 'done');
+}
+$('#guide').onclick = () => toggleGuide($('#welcome').hidden);
+$('#skip-guide').onclick = () => toggleGuide(false);
+$('#first-save').onclick = () => {
+  toggleGuide(false);
+  edit();
+};
 
 $('#sign-out').addEventListener('click', async () => {
   renderAccount(null);
@@ -402,7 +401,7 @@ window.addEventListener('focus', async () => {
   if (session && !document.querySelector('dialog[open]')) refresh();
 });
 window.addEventListener('storage', event => {
-  if (!isHome && event.key === storageKey) {
+  if (!isHome && !callback && event.key === storageKey) {
     cloud.session().then(account => {
       if (account?.user.id !== session?.user.id) renderAccount(account);
     }).catch(handle);
@@ -412,5 +411,6 @@ window.addEventListener('storage', event => {
 if (!isHome) {
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
   renderAccount(null);
-  cloud.session().then(renderAccount).catch(handle);
+  if (callback) finishEmail(callback);
+  else cloud.session().then(renderAccount).catch(handle);
 }

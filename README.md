@@ -2,11 +2,11 @@
 
 SaveSense helps students and researchers turn saved links, notes, screenshots and PDFs into cited answers and reminders, all on their own computer.
 
-[![Python tests on hardening](https://github.com/madhur12031203/SaveSense/actions/workflows/tests.yml/badge.svg?branch=hardening)](https://github.com/madhur12031203/SaveSense/actions/workflows/tests.yml?query=branch%3Ahardening)
-[![AI evaluation on hardening](https://github.com/madhur12031203/SaveSense/actions/workflows/evaluation.yml/badge.svg?branch=hardening)](https://github.com/madhur12031203/SaveSense/actions/workflows/evaluation.yml?query=branch%3Ahardening)
-[![Supabase database on hardening](https://github.com/madhur12031203/SaveSense/actions/workflows/supabase.yml/badge.svg?branch=hardening)](https://github.com/madhur12031203/SaveSense/actions/workflows/supabase.yml?query=branch%3Ahardening)
+[![Python tests on main](https://github.com/madinrl/SaveSense/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/madinrl/SaveSense/actions/workflows/tests.yml?query=branch%3Amain)
+[![AI evaluation on main](https://github.com/madinrl/SaveSense/actions/workflows/evaluation.yml/badge.svg?branch=main)](https://github.com/madinrl/SaveSense/actions/workflows/evaluation.yml?query=branch%3Amain)
+[![Supabase database on main](https://github.com/madinrl/SaveSense/actions/workflows/supabase.yml/badge.svg?branch=main)](https://github.com/madinrl/SaveSense/actions/workflows/supabase.yml?query=branch%3Amain)
 
-Checks above track `hardening`. [Verification report](docs/hardening-report.md) · [Changes](CHANGELOG.md) · [Contribute](CONTRIBUTING.md) · [Report a security issue](SECURITY.md)
+Checks above track `main`. [Verification report](docs/hardening-report.md) · [Changes](CHANGELOG.md) · [Contribute](CONTRIBUTING.md) · [Report a security issue](SECURITY.md)
 
 Python 3.10+ · [Measured results](#testing-and-evaluation) · [License](#license-and-acknowledgements) · Live demo and video pending
 
@@ -94,7 +94,7 @@ flowchart TD
 | --- | --- | --- |
 | Local app | `data/savesense.sqlite3` holds items, files, extracted text, vectors, collections, tasks and reminders. | Local search and Ask stay on the PC. Optional setup downloads models and packages. Opening external links contacts those sites. |
 | Private-library beta | `data/beta/accounts.sqlite3` stores usernames, salted password hashes and session records. Each account has a database under `data/beta/libraries/`. | Sign-in and library requests go to the same PC over loopback. No Supabase sync. |
-| Cloud beta | Supabase Auth holds accounts. Postgres holds saves, captured text, collections, tags, favorites, tasks and reminders. The private `savesense-files` bucket holds attachments. The browser and extension store separate sessions locally. | Sign-in details, saves, uploads, organization and action data, and search queries go to the configured Supabase project. |
+| Cloud beta | Supabase Auth holds accounts. Postgres holds saves, captured text, collections, tags, favorites, tasks and reminders. The private `savesense-files` bucket holds attachments. The cloud extension uses the website session in the same Chrome profile. | Sign-in details, saves, uploads, organization and action data, and search queries go to the configured Supabase project. |
 
 The **cloud beta** lets you save all four item types, edit titles and notes, search saved text and filenames, and download private files. Existing local libraries stay in SQLite. OCR, semantic search, Ask, automatic deadline detection, desktop notifications, bulk link imports and ZIP restore remain local features.
 
@@ -120,7 +120,7 @@ The cloud library supports collections, tags, favorites, tasks with checklists a
 Use Python 3.10+ and a modern browser. The basic server needs no extra packages or API keys. From PowerShell, clone the repository if needed.
 
 ```powershell
-git clone --branch hardening https://github.com/madhur12031203/SaveSense.git
+git clone --branch main https://github.com/madinrl/SaveSense.git
 cd SaveSense
 python --version
 ```
@@ -242,6 +242,8 @@ Reload the local extension, right-click its icon and enable **Save to private be
 
 ### Deploy the separate Supabase cloud beta
 
+See [beta release preparation](docs/beta-release.md) for Vercel, email verification, password recovery, two-account checks and the Chrome Web Store listing. The cloud build also produces `savesense-cloud.zip`. Review the [privacy policy](cloud/privacy.html) and [terms](cloud/terms.html) before launch.
+
 1. In the Supabase SQL Editor, apply missing migrations once in order. Start with [001_private_library.sql](supabase/migrations/001_private_library.sql), then [002_workspace.sql](supabase/migrations/002_workspace.sql) and [003_limits_search.sql](supabase/migrations/003_limits_search.sql). Apply 003 before switching the website build. It indexes existing saves and adds quota checks to saves and private uploads. Existing extension inserts keep their defaults.
 2. Enable email confirmation. Set the hosted HTTPS origin as the Auth Site URL and an allowed redirect. Use confirmed dashboard test users or addresses that receive project emails. [Default Supabase mail is restricted to team members](https://supabase.com/docs/guides/auth/auth-smtp). Configure custom SMTP before external email signup.
 3. Copy the project URL and **publishable** key from the dashboard. Substitute the real public values below and choose a fresh output folder.
@@ -251,8 +253,8 @@ python build_cloud.py --project-url https://project-ref.supabase.co --publishabl
 ```
 
 4. Publish only `dist-cloud/website/` on a static HTTPS host. Check that the host applies the generated `_headers` file or configure equivalent headers.
-5. In Chrome, **Load unpacked** → `dist-cloud/chrome-extension/`. Sign in to **Save to SaveSense Cloud** separately with the same account as the site. Click or use **Alt+Shift+S**. No pairing code is required.
-6. Before inviting users, test two accounts. Confirm that one cannot read the other's save by ID or download its attachment by path.
+5. In Chrome 116+, **Load unpacked** → `dist-cloud/chrome-extension/`. Allow access to the configured SaveSense website. Sign in once on that website in the same Chrome profile. Click **Save to SaveSense Cloud** or press **Alt+Shift+S** on a page, even with the library tab closed. If signed out, the button opens the website. After signing in, return to the page and click again. Signing out on the website stops new saves.
+6. Before inviting users, test two accounts. Confirm that one cannot read the other's save by ID or download its attachment by path. Update both website and extension together. The full site origin, including port, must match. See [extension setup and checks](docs/beta-release.md#one-website-login).
 
 **Cloudflare Pages option.** Import the GitHub repository, choose production branch `main`, framework preset **None** and output directory `dist-cloud/website`. Set all three variables below in Pages. Use the production HTTPS origin for `SAVESENSE_SITE_URL` and in Supabase Auth. Use this build command.
 
@@ -454,7 +456,7 @@ The search and answer models target English. OCR quality depends on the scan and
 
 ## License and acknowledgements
 
-MIT is the planned project license. No project `LICENSE` file is present yet. The third-party licenses below cover their respective assets.
+SaveSense is available under the [MIT License](LICENSE). The third-party licenses below cover their respective assets.
 
 - Bundled fonts — [Space Grotesk](static/fonts/OFL-SpaceGrotesk.txt) and [Unbounded](static/fonts/OFL-Unbounded.txt), SIL Open Font License 1.1.
 - Semantic search — [Sentence Transformers all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2), Apache 2.0.
@@ -462,6 +464,6 @@ MIT is the planned project license. No project `LICENSE` file is present yet. Th
 
 ### TODO
 
-- Add the MIT license after confirming the copyright holder and year. Provide verified demo and video URLs.
+- Provide verified demo and video URLs.
 - Confirm a private security reporting channel.
 - Verify native macOS operation and fresh model installation on macOS and Linux.

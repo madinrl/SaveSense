@@ -1,0 +1,5 @@
+{
+  "framework": null,
+  "buildCommand": "python3 build_vercel.py",
+  "installCommand": ""
+}

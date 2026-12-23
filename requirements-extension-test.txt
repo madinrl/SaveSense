@@ -1,0 +1,2 @@
+# Playwright runs the unpacked extension against an isolated Chromium profile in tests only.
+playwright==1.55.0
