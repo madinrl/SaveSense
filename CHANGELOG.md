@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased · cloud beta preparation
+
+- Added email verification feedback, resend, password recovery and a first-save guide.
+- Added website privacy and terms pages, Vercel packaging and a Chrome Web Store archive.
+- Updated repository links and added the MIT license.
+
 ## Unreleased · hardening
 
 ### Added
